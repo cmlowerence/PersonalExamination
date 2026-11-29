@@ -1,9 +1,12 @@
-
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "",
-  "installCommand": "",
-  "outputDirectory": ".",
-  "cleanUrls": false
+  "buildCommand": "npm run build",
+  "installCommand": "npm install",
+  "outputDirectory": "dist",
+  "cleanUrls": false,
+  "headers": [
+    {"source":"/sw.js","headers":[{"key":"Cache-Control","value":"no-cache"}]},
+    {"source":"/admin/(.*)","headers":[{"key":"Cache-Control","value":"no-store"},{"key":"X-Frame-Options","value":"DENY"},{"key":"Referrer-Policy","value":"same-origin"},{"key":"Content-Security-Policy","value":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}]}
+  ]
 }

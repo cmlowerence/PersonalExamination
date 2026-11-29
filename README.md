@@ -1,62 +1,58 @@
-# Personal Exam — v1.0
+# Personal Exam v2.0 — public exam portal
 
-A private, static, JSON-driven examination player. No accounts, database server, paid AI API, npm packages or build step. The app is built with modular HTML, CSS and JavaScript, using a bundled MathJax SVG renderer for LaTeX. This edition is intentionally not React: no package installation is necessary. All application source is included.
+A free-to-browse examination portal plus the existing private exam player. One admin publishes JSON feeders; visitors do not need accounts. All attempt data stays in the visitor's browser. The original v1.0 feeder format and `personal-exam-v1` LocalStorage key are unchanged.
 
-## Run locally on Windows
+## Upgrade the existing repository safely
 
-1. Extract the ZIP. Open the `PersonalExam` folder in VS Code.
-2. If Node.js is not already installed, install an LTS version (18 or newer) from https://nodejs.org/ .
-3. Open a terminal in this folder. Run `npm start` (or `node server.mjs`).
-4. Open **http://localhost:4173/** in Chrome or Edge. Keep the server terminal open. Alternatively double-click `START-WINDOWS.bat`.
-5. On the dashboard click **Load sample exam**, then **Validate JSON**, **Import examination**, and **Start new attempt**.
+1. Export a V1 local-data backup (Settings → Export backup) and keep it separately. Preview deployments use a different origin and will not see production browser storage.
+2. In your existing PersonalExamination repository, run `git status` and commit/stash your own changes before switching branches. Run `git switch main`, `git pull --ff-only`, `git switch -c v2` (if v2 already exists, use `git switch v2`).
+3. Extract **PersonalExam-v2-upgrade.zip** and copy the contents of `PersonalExam-v2-upgrade/` into the repository root, allowing overwrite of the named files. Do NOT replace the `.git` directory. Do not copy any local `.env` into Git.
+4. Run `npm test`, `npm run build` and `npm start` with Node 22 LTS. No dependency installation is necessary for local mock mode or these tests. Run `npm install` before committing to generate `package-lock.json` on your machine (the registry was not reachable in the build environment). Commit the lockfile too.
+5. `git add .`, `git commit -m "Add public examination catalogue and admin portal"`, `git push -u origin v2`. Use the Vercel Preview deployment; don't merge until it passes the cloud checks below.
 
-Do not open index.html directly from File Explorer: ES modules, fetch, and service workers need an HTTP(S) origin. Do not switch between `localhost` and `127.0.0.1` because browser storage is origin-specific. No `npm install` or build is required. The local Node server only serves static files and binds to loopback; it is not a hosted backend.
+## Local development (no cloud account required)
 
-## Publish for phone and PC (GitHub Pages)
+`npm start` launches http://localhost:4173/ and logs a temporary admin password for username `admin`. Open http://localhost:4173/admin/index.html to log in. The local server uses an **in-memory simulation**, not Blob, and resets its catalogue when restarted. It does not send any local test data to Vercel. Visitor attempts use normal browser storage. Use `PORT` to choose a different port if occupied. Local HTTP uses a non-Secure session cookie; cloud deployments always use Secure cookies.
 
-Create a public repository such as `personal-exam`. From the extracted PersonalExam folder:
+## Configure Vercel (once)
 
-```bash
-git init
-git add .
-git commit -m "Initial Personal Exam v1"
-git branch -M main
-git remote add origin https://github.com/YOUR-USERNAME/personal-exam.git
-git push -u origin main
+- Vercel → project → Storage → Create Database/Store → Blob → **Private** access. Connect the store to the project; enable Preview and Production environments, and use the generated `BLOB_READ_WRITE_TOKEN` (or the connected OIDC store configuration). Do not paste it into code. A public Blob store is not compatible with this build.
+- Run `npm run credentials` on your computer. It prints a generated strong login password, its scrypt hash, and a random session secret. Keep the password in a password manager. In Vercel → Settings → Environment Variables add `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, and `SESSION_SECRET` (Preview and Production as appropriate). **Do not** add `ADMIN_PASSWORD` to Vercel; that is the password you enter in the login form. Do not share credentials or commit them. Separate preview/production credentials are recommended. If changing the hash or session secret, existing sessions become invalid.
+- V2 `vercel.json`: Framework Preset Other; Install `npm install`; Build `npm run build`; Output Directory `dist`; Root directory repo root; Node 22.x. Remove any old overrides in Settings that conflict with these values. The build copies only public frontend assets; functions are in root `api/` and backend code in `lib/`. Keep frontend output directory `dist`, not `.`.
+- Configure **Firewall → Configure → New Rule**: request path equals `/api/login`, rate limit by IP, fixed window 60 seconds, maximum 5 requests, action 429. Review and publish the rule. The in-code limiter is only a warm-instance secondary throttle; configure the Vercel rule before public use. Review Vercel usage limits and plan eligibility (Hobby is non-commercial). See https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting.
+- Redeploy the preview after saving environment variables and settings. `VERCEL_ENV=production` writes to `production/`; other Vercel deployments use `preview/` in the private store. Preview content is deliberately separate from production (even when both environments share the same Blob store). Create/publish production categories and exams separately after release.
+
+## Acceptance checks on Vercel Preview
+
+- `/api/catalogue` returns a JSON object with `revision`, `categories`, and `exams` (initially empty). `/api/admin` when signed out returns 401. No credentials are visible in any frontend file.
+- `/admin/index.html`: incorrect password is rejected; correct password signs in. Create category `HP Exams`, then subcategory `Patwari`. Upload `examples/sample-exam.json`; validate and preview all answers. Save as draft. Verify an unauthenticated public browser cannot see or retrieve it. Publish it and check Explore. Try category and test-type filters and search.
+- Start sample exam from public catalogue, answer, refresh, submit, check explanations, and retry. Use My tests and My dashboard to revisit saved exams. Edit published content in admin; the new version downloads with a different local ID, leaving earlier history unchanged. Unpublish and confirm it disappears for new visitors; existing local copies still work.
+- Check logout; test private admin endpoints in an incognito session (401). Check that cross-origin POSTs return 403. Test category deletion only when empty. Download the admin catalogue backup and verify it includes all exam JSON. Test offline attempts after the PWA has installed. Confirm the admin and API are never served from service-worker caches.
+- Verify old production V1 exams and attempts remain on the same origin after merging, then force-refresh if an old service worker serves V1. To clear only PWA caches use DevTools Application → Service Workers → Unregister and Cache Storage → remove `personal-exam-shell-*`; **do not clear LocalStorage or all site data**.
+
+## Publishing workflow
+
+Create a category (optionally a subcategory) → New exam → paste JSON or choose file → Validate & preview → select category and type → Save draft or Publish. Public catalogue includes only categories containing published exams. Edit JSON changes exam content and creates a revision; status controls publish/unpublish independently. Saving an edited published exam as draft intentionally unpublishes it. Duplicate creates a distinct server exam. Admin can rename/reorder/delete empty categories and download individual feeders or export a complete catalogue backup. Backup restoration currently means recreating categories and reimporting feeders manually.
+
+## Design and limitations
+
+- The existing exam engine and schema are unchanged. Old V1 data remains on the same origin; preview origins have independent LocalStorage. LocalStorage quota still limits saved visitor exams. Export visitor backups periodically.
+- All Blob data is private. Server APIs expose only published metadata/content; they check publication status before returning JSON. Client-side grading necessarily exposes answer keys to visitors who inspect downloaded JSON. Not for official proctored exams.
+- Each catalogue edit uses optimistic concurrency and private Blob ETag conditional writes. Each exam revision is immutable. Removing an exam hides it from the catalogue and public API; its old physical Blob revisions remain for recovery and can consume storage. Manually clean unreferenced revisions in the Vercel Storage dashboard after backing up; do not delete active paths. A conflicting upload may leave an orphaned revision. Previously saved public copies cannot be remotely revoked.
+- Admin login uses scrypt, signed eight-hour HttpOnly SameSite=Strict Secure cookies (except localhost), origin and custom-header checks, server-side admin authorization, and a warm-instance throttle. Logout clears the browser cookie; a stolen token remains valid until expiry or credential/secret rotation. Vercel WAF is needed for cross-instance throttling.
+- One administrator, no analytics/visitor authentication, no user accounts or AI API. Public content downloads only on demand; no per-question API requests. Catalogue and exam requests are uncached at HTTP level for fresh publication state; they count toward Blob and Function usage. Hobby is intended for personal non-commercial usage and free only within included limits.
+- Server request limit 3.5 MB (Vercel's function payload cap is larger). Browser private JSON importer retains its V1 size limit. Text-only quiz feeders are supported, math rendering is preserved.
+- Admin preview uses plain text for JSON content (no untrusted HTML). Math renders in the actual examination player. Admin edit is a JSON editor, not a separate visual per-question form.
+- `npm test` passed 21 tests in the creation environment, including V1 engine, local HTTP authorization/publication/validation, credential session checks and simulated optimistic concurrency. `npm run build` and JS syntax checks passed. Real Blob SDK installation and live deployment could not be tested due to unavailable npm DNS and no cloud credentials. Browser automation was blocked by managed Chromium policy. Complete the Preview checks before production.
+
+## Useful commands
+
+```
+npm start
+npm test
+npm run build
+npm run credentials
+npm install
 ```
 
-Use repository Settings → Pages → Deploy from a branch → main → /(root) → Save. The resulting URL is normally `https://YOUR-USERNAME.github.io/personal-exam/`. This is a static site; no exam data is sent to GitHub unless you intentionally commit it. Do not commit your private exam backups. Open the site once on each device, then use the browser's install/Add to Home screen feature if available. Offline mode depends on successful initial service worker caching and browser support. When updating shell assets, bump the cache version in `sw.js`.
-
-## Typical workflow
-
-1. Go to AI prompt. Enter exam title, question count, duration, marking scheme, syllabus/difficulty instructions. Generate and copy the prompt into ChatGPT or your preferred AI.
-2. Paste the returned JSON into Import (or upload the JSON file). Validate and import. Duplicate IDs are rejected; a revised exam needs a new ID to preserve old attempts.
-3. Start the exam. Responses and review flags save immediately. Save & exit preserves the attempt; time continues running. Resume from the exam library. Submission is final for that attempt. Expired attempts are submitted when the app is open or next reopened.
-4. Review the score, section breakdown and answer key. The correct answer and your selection are clearly marked, with explanations, optional alternatives, additional facts and sources. Filter questions by outcome or review status. Reattempt the complete exam or retry incorrect/skipped questions. Retry sessions keep the original exam duration and marking but have their own maximum marks and history.
-5. Settings → Export full backup regularly; restore replaces the local library after confirmation. A result can also be exported on its own.
-
-## Feeder contract
-
-See `exam.schema.json` and `examples/sample-exam.json`. `src/engine.js` is the authoritative runtime validator, adding cross-field checks that JSON Schema alone cannot enforce (e.g. unique IDs and answer references). Required exam fields: schemaVersion (`"1.0"`), id, title, durationMinutes (positive or null), marking (`correct` > 0; `incorrect` and `unattempted` ≤ 0), questions. Question fields: id, section, type, question, explanation. Choice types require options with IDs and text plus correctAnswers with IDs. Supported types are single_select, multi_select (exact match, no partial credit), true_false (IDs true/false), assertion_reason (one correct choice), numeric and integer (correctValue, optional absolute tolerance; integer exact only). Use passage for comprehension text. Optional topic, difficulty, marking override, optionExplanations, additionalInfo and references. Shuffle flags are optional and order is persisted per attempt. Use plain Unicode text, `$...$` or `$$...$$` for math; escape backslashes in JSON strings. Text is escaped instead of rendered as arbitrary HTML. English and Hindi Unicode are supported. References are shown as provided, not independently verified.
-
-Import accepts a complete JSON object (optionally fenced), up to 1,000 questions, within browser storage capacity. No multi-part automatic merging, diagram/image fields, sectional attempt limits, matching or partial-credit scoring in v1. The source schema is suitable for generating future compatible feeders; ask the AI to create a JSON file for long exams.
-
-## Tests and limitations
-
-Run `npm test`. It uses Node's built-in test runner. 17 automated tests cover parsing, validation, scoring, numerical tolerance, exact multi-select, marking overrides, shuffling, deadline, backup integrity, retries, negative scores and 200-question grading. JavaScript syntax checks and HTTP asset checks were also performed. Full UI and service worker browser tests could not be run in the creation environment because the managed Chromium browser blocks local navigation; verify the manual checklist below before relying on a real mock exam. No claim of zero bugs is made.
-
-Manual acceptance checklist:
-
-- [ ] Import sample, validate it, reject a duplicate and reject an invalid answer ID.
-- [ ] Start sample, select B on Q1, enter 3 on Q2, select A and C on Q3, select False on Q4 and leave Q5 blank. Mark Q1 for review. Refresh on Q2; answer, position and deadline must persist. Submit; expected score **2.75/5**, three correct, one wrong, one skipped, accuracy 75%.
-- [ ] Review correct answers and alternative explanations; filter incorrect and skipped. Retry mistakes (2 questions); previous attempt remains. Reattempt full exam and verify independent history.
-- [ ] Import an exam with durationMinutes 0.05 and new ID, start it, wait for expiry; results should open automatically. Repeat, close app before deadline and reopen afterward; expired attempt should appear in history.
-- [ ] Export backup, restore after confirmation and verify saved history. Try invalid backup; it must be rejected.
-- [ ] Open app on mobile and test touch selection, palette and results. Check math in Q2, dark theme and Hindi in Q5.
-- [ ] After successful service worker installation, disconnect internet and reload the hosted site; library and saved exams should still open.
-
-## Local storage
-
-The app uses localStorage rather than a database service to keep v1 small. Browser quotas vary (often about 5 MiB for localStorage per origin); avoid large collections and export backups. If saving fails, the app reports the error rather than claiming data was saved. Browser data deletion, private browsing, browser profile changes or moving the site to a different origin may remove access to saved exams. Devices don't automatically sync. A timed exam uses an absolute deadline; the local clock is not tamper-proof. Answer keys are present in the JSON and can be viewed using developer tools: this is not a secure proctored assessment system. Structural validation cannot verify factual answer accuracy.
-
-MathJax is bundled under its Apache-2.0 license (see vendor/MATHJAX-LICENSE.txt). No other external runtime packages are needed.
+Official docs: https://vercel.com/docs/vercel-blob/private-storage ; https://vercel.com/docs/vercel-blob/using-blob-sdk ; https://vercel.com/docs/functions/runtimes/node-js .
