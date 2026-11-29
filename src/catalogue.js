@@ -6,3 +6,10 @@ function draw(){if(!catalogue)return;const {categories,exams}=catalogue;const se
 function selectCategory(id){cat=id;for(const b of tabs.children){b.classList.toggle('primary',b.dataset.cat===cat);b.classList.toggle('secondary',b.dataset.cat!==cat);b.setAttribute('aria-pressed',String(b.dataset.cat===cat));}const children=catalogue.categories.filter(c=>c.parentId===cat).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));sub.replaceChildren(new Option('All subcategories',''),...children.map(c=>new Option(c.name,c.id)));sub.hidden=!cat||!children.length;draw();}
 search.addEventListener('input',draw);type.addEventListener('change',draw);sub.addEventListener('change',draw);
 async function load(){try{catalogue=await api('catalogue');if(!root.isConnected)return;tabs.replaceChildren();const top=catalogue.categories.filter(c=>!c.parentId).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));for(const c of [{id:'',name:'All'},...top]){const b=el('button',c.name,'secondary');b.type='button';b.dataset.cat=c.id;b.addEventListener('click',()=>selectCategory(c.id));tabs.append(b);}selectCategory('');}catch(e){if(!root.isConnected)return;status.textContent=e.message;const b=el('button','Retry','secondary');b.addEventListener('click',()=>{b.remove();status.textContent='Loading…';load();});cards.replaceChildren(b);}}load();}
+
+// Existing V2 public snapshots use a server ID and immutable revision in their local ID.
+export const isPublicSnapshot = exam => /^public-[a-f0-9]{32}-[a-f0-9]{32}$/.test(exam.id);
+export function recentExams(exams, catalogue = null, limit = 6) {
+  const published = new Set((catalogue?.exams || []).filter(e => e.status === 'published').map(e => `public-${e.id}-${e.revision}`));
+  return exams.filter(e => !isPublicSnapshot(e) || published.has(e.id)).slice(-limit).reverse();
+}
