@@ -1,0 +1,1 @@
+window.MathJax={startup:{typeset:false},tex:{packages:['base','ams'],inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']],processEscapes:true},svg:{fontCache:'local'},options:{enableMenu:false,skipHtmlTags:['script','noscript','style','textarea','pre','code','input','select','option']}};

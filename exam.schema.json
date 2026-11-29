@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Personal Exam feeder v1.0",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "title",
+    "durationMinutes",
+    "marking",
+    "questions"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+      "not": {
+        "enum": [
+          "__proto__",
+          "constructor",
+          "prototype"
+        ]
+      }
+    },
+    "title": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "description": {
+      "type": "string"
+    },
+    "durationMinutes": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1440
+        }
+      ]
+    },
+    "marking": {
+      "$ref": "#/$defs/marking"
+    },
+    "shuffleQuestions": {
+      "type": "boolean"
+    },
+    "shuffleOptions": {
+      "type": "boolean"
+    },
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/question"
+      }
+    }
+  },
+  "$defs": {
+    "marking": {
+      "type": "object",
+      "required": [
+        "correct",
+        "incorrect",
+        "unattempted"
+      ],
+      "properties": {
+        "correct": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100000
+        },
+        "incorrect": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 0
+        },
+        "unattempted": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 0
+        }
+      }
+    },
+    "question": {
+      "type": "object",
+      "required": [
+        "id",
+        "section",
+        "type",
+        "question",
+        "explanation"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+          "not": {
+            "enum": [
+              "__proto__",
+              "constructor",
+              "prototype"
+            ]
+          }
+        },
+        "section": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "difficulty": {
+          "enum": [
+            "easy",
+            "moderate",
+            "hard"
+          ]
+        },
+        "type": {
+          "enum": [
+            "single_select",
+            "multi_select",
+            "true_false",
+            "numeric",
+            "integer",
+            "assertion_reason"
+          ]
+        },
+        "question": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "explanation": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "passage": {
+          "type": "string"
+        },
+        "marking": {
+          "$ref": "#/$defs/marking"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "text"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "text": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          }
+        },
+        "correctAnswers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+            "not": {
+              "enum": [
+                "__proto__",
+                "constructor",
+                "prototype"
+              ]
+            }
+          }
+        },
+        "correctValue": {
+          "type": "number"
+        },
+        "tolerance": {
+          "type": "number",
+          "minimum": 0
+        },
+        "optionExplanations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "additionalInfo": {
+          "type": "string"
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "numeric",
+                  "integer"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "correctValue"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "options"
+                  ]
+                },
+                {
+                  "required": [
+                    "correctAnswers"
+                  ]
+                }
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "options",
+              "correctAnswers"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "single_select",
+                  "true_false",
+                  "assertion_reason"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "correctAnswers": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "integer"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "correctValue": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "tolerance": {
+                "const": 0
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

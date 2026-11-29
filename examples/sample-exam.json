@@ -1,0 +1,153 @@
+{
+  "schemaVersion": "1.0",
+  "id": "sample-exam-01",
+  "title": "Sample examination — General practice",
+  "description": "Five questions for testing the exam engine. Illustrative marking scheme.",
+  "durationMinutes": 10,
+  "marking": {
+    "correct": 1,
+    "incorrect": -0.25,
+    "unattempted": 0
+  },
+  "shuffleQuestions": false,
+  "shuffleOptions": false,
+  "questions": [
+    {
+      "id": "q001",
+      "section": "Himachal Pradesh GK",
+      "topic": "History",
+      "difficulty": "easy",
+      "type": "single_select",
+      "question": "When did Himachal Pradesh attain full statehood?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15 April 1948"
+        },
+        {
+          "id": "b",
+          "text": "25 January 1971"
+        },
+        {
+          "id": "c",
+          "text": "1 November 1966"
+        },
+        {
+          "id": "d",
+          "text": "26 January 1950"
+        }
+      ],
+      "correctAnswers": [
+        "b"
+      ],
+      "explanation": "Himachal Pradesh became a full-fledged state on 25 January 1971.",
+      "optionExplanations": {
+        "a": "Himachal Pradesh was formed as a Chief Commissioner’s Province in 1948.",
+        "b": "This is the date of full statehood.",
+        "c": "Territorial reorganisation enlarged Himachal Pradesh in 1966.",
+        "d": "The Constitution of India came into force on this date."
+      },
+      "additionalInfo": "25 January is celebrated as Statehood Day in Himachal Pradesh."
+    },
+    {
+      "id": "q002",
+      "section": "Mathematics",
+      "topic": "Algebra",
+      "difficulty": "moderate",
+      "type": "numeric",
+      "question": "Find the positive solution of $x^2-9=0$.",
+      "correctValue": 3,
+      "tolerance": 0,
+      "explanation": "$x^2=9$, so $x=\\pm3$. The positive solution is 3."
+    },
+    {
+      "id": "q003",
+      "section": "General Science",
+      "topic": "Physics",
+      "difficulty": "easy",
+      "type": "multi_select",
+      "question": "Which of these are SI base units? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "metre"
+        },
+        {
+          "id": "b",
+          "text": "newton"
+        },
+        {
+          "id": "c",
+          "text": "second"
+        },
+        {
+          "id": "d",
+          "text": "joule"
+        }
+      ],
+      "correctAnswers": [
+        "a",
+        "c"
+      ],
+      "explanation": "Metre and second are SI base units; newton and joule are derived units.",
+      "optionExplanations": {
+        "a": "Base unit of length.",
+        "b": "Derived unit of force, kg·m/s².",
+        "c": "Base unit of time.",
+        "d": "Derived unit of energy, kg·m²/s²."
+      }
+    },
+    {
+      "id": "q004",
+      "section": "General Science",
+      "topic": "Biology",
+      "difficulty": "easy",
+      "type": "true_false",
+      "question": "Photosynthesis in green plants releases oxygen from the splitting of water.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "correctAnswers": [
+        "true"
+      ],
+      "explanation": "During the light-dependent reactions of oxygenic photosynthesis, water is oxidised, releasing oxygen."
+    },
+    {
+      "id": "q005",
+      "section": "Mathematics",
+      "topic": "Arithmetic",
+      "difficulty": "easy",
+      "type": "single_select",
+      "question": "किसी संख्या का 25% = 15 है। संख्या क्या है?",
+      "options": [
+        {
+          "id": "a",
+          "text": "45"
+        },
+        {
+          "id": "b",
+          "text": "60"
+        },
+        {
+          "id": "c",
+          "text": "75"
+        },
+        {
+          "id": "d",
+          "text": "90"
+        }
+      ],
+      "correctAnswers": [
+        "b"
+      ],
+      "explanation": "संख्या = 15 ÷ 0.25 = 60।"
+    }
+  ]
+}
