@@ -14,6 +14,13 @@ A free-to-browse examination portal plus the existing private exam player. One a
 
 `npm start` launches http://localhost:4173/ and logs a temporary admin password for username `admin`. Open http://localhost:4173/admin/index.html to log in. The local server uses an **in-memory simulation**, not Blob, and resets its catalogue when restarted. It does not send any local test data to Vercel. Visitor attempts use normal browser storage. Use `PORT` to choose a different port if occupied. Local HTTP uses a non-Secure session cookie; cloud deployments always use Secure cookies.
 
+## Browser tests
+
+With Node 22, run `npm ci`, `npx playwright install chromium`, then `npm run test:ui`.
+The suite starts an isolated in-memory portal and checks the catalogue, admin publishing,
+offline practice, keyboard navigation and automated accessibility at phone, tablet and desktop sizes.
+Use `npm test` for the engine and portal tests and `npm run build` for the static frontend.
+
 ## Configure Vercel (once)
 
 - Vercel → project → Storage → Create Database/Store → Blob → **Private** access. Connect the store to the project; enable Preview and Production environments, and use the generated `BLOB_READ_WRITE_TOKEN` (or the connected OIDC store configuration). Do not paste it into code. A public Blob store is not compatible with this build.

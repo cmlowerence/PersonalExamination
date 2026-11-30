@@ -1,11 +1,125 @@
+import {examCardHTML} from './ui.js';
 const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n;};
 const types={mock_test:'Full-length mock',sectional_test:'Sectional test',topic_test:'Topic-wise test',previous_paper:'Previous-year paper',quiz:'Practice quiz'};
 export async function api(path,body){const res=await fetch('/api/'+path,{cache:'no-store',credentials:'same-origin',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-PE-Request':'1'},body:JSON.stringify(body)})});let out;try{out=await res.json();}catch{throw Error('Portal API is unavailable. You can still use your saved exams.');}if(!res.ok)throw Object.assign(Error(out.error||'Request failed'),{status:res.status});return out;}
-export function mountCatalogue(root,onStart){if(!root||root.dataset.mounted)return;root.dataset.mounted='1';const tools=el('div',undefined,'catalogue-tools'),search=el('input'),tabs=el('div',undefined,'category-tabs'),sub=el('select'),type=el('select'),status=el('p','Loading public exams…','muted'),cards=el('div',undefined,'card-grid');search.type='search';search.placeholder='Search published examinations…';search.setAttribute('aria-label','Search public exams');sub.setAttribute('aria-label','Subcategory');type.setAttribute('aria-label','Test type');type.append(new Option('All test types',''),...Object.entries(types).map(([v,t])=>new Option(t,v)));tools.append(search,type);root.append(tools,tabs,sub,status,cards);sub.hidden=true;let cat='',catalogue=null;
-function draw(){if(!catalogue)return;const {categories,exams}=catalogue;const selected=categories.find(c=>c.id===cat);const children=categories.filter(c=>c.parentId===cat).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));const term=search.value.trim().toLowerCase();const ids=new Set([cat,...children.map(c=>c.id)]);const found=exams.filter(e=>(!cat||ids.has(e.categoryId))&&(!sub.value||e.categoryId===sub.value)&&(!type.value||e.type===type.value)&&(!term||(e.title+' '+e.description+' '+(categories.find(c=>c.id===e.categoryId)?.name||'')).toLowerCase().includes(term)));status.textContent=found.length+' examination(s)'+(selected?' in '+selected.name:'');cards.replaceChildren();for(const e of found){const article=el('article',undefined,'panel exam-card');const catName=categories.find(c=>c.id===e.categoryId)?.name||'General';const meta=el('div',catName+' · '+(types[e.type]||e.type),'eyebrow');const h=el('h3',e.title),desc=el('p',e.description||'Free practice examination'),info=el('p',`${e.questionCount} questions · ${e.durationMinutes===null?'Untimed':e.durationMinutes+' min'}`,'muted');const b=el('button','Start exam','primary');b.type='button';b.addEventListener('click',async()=>{b.disabled=true;b.textContent='Loading…';try{await onStart(e);}catch(err){status.textContent=err.message;b.disabled=false;b.textContent='Start exam';}});article.append(meta,h,desc,info,b);cards.append(article);}if(!found.length)cards.append(el('div','No matching examinations.','panel empty'));}
-function selectCategory(id){cat=id;for(const b of tabs.children){b.classList.toggle('primary',b.dataset.cat===cat);b.classList.toggle('secondary',b.dataset.cat!==cat);b.setAttribute('aria-pressed',String(b.dataset.cat===cat));}const children=catalogue.categories.filter(c=>c.parentId===cat).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));sub.replaceChildren(new Option('All subcategories',''),...children.map(c=>new Option(c.name,c.id)));sub.hidden=!cat||!children.length;draw();}
-search.addEventListener('input',draw);type.addEventListener('change',draw);sub.addEventListener('change',draw);
-async function load(){try{catalogue=await api('catalogue');if(!root.isConnected)return;tabs.replaceChildren();const top=catalogue.categories.filter(c=>!c.parentId).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));for(const c of [{id:'',name:'All'},...top]){const b=el('button',c.name,'secondary');b.type='button';b.dataset.cat=c.id;b.addEventListener('click',()=>selectCategory(c.id));tabs.append(b);}selectCategory('');}catch(e){if(!root.isConnected)return;status.textContent=e.message;const b=el('button','Retry','secondary');b.addEventListener('click',()=>{b.remove();status.textContent='Loading…';load();});cards.replaceChildren(b);}}load();}
+export function mountCatalogue(root, onStart) {
+  if (!root || root.dataset.mounted) return;
+  root.dataset.mounted = '1';
+  root.innerHTML = `
+    <div class="section-head catalogue-heading"><h2>Public examinations</h2>
+      <span class="catalogue-count" role="status">Loading exams…</span></div>
+    <div class="catalogue-filters panel">
+      <div class="catalogue-tools">
+        <label>Search exams<span class="search-field"><input type="search" placeholder="Search by title or category"></span></label>
+        <label>Test type<select class="type-filter"></select></label>
+      </div>
+      <div class="category-tabs" role="group" aria-label="Category"></div>
+      <label class="sub-filter" hidden>Subcategory<select></select></label>
+    </div>
+    <div class="card-grid"></div>`;
+  const search = root.querySelector('input');
+  const type = root.querySelector('.type-filter');
+  const tabs = root.querySelector('.category-tabs');
+  const subField = root.querySelector('.sub-filter');
+  const sub = subField.querySelector('select');
+  const status = root.querySelector('[role=status]');
+  const cards = root.querySelector('.card-grid');
+  type.append(new Option('All test types',''), ...Object.entries(types).map(([id,title]) => new Option(title,id)));
+  let category = '', catalogue;
+
+  function emptyState(title, detail, button) {
+    const panel = el('div', undefined, 'panel empty');
+    const icon = el('span', undefined, 'empty-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.append(el('i', undefined, 'sheet-icon'));
+    panel.append(icon, el('h3', title), el('p', detail), button);
+    cards.replaceChildren(panel);
+  }
+  function draw() {
+    if (!catalogue) return;
+    const {categories, exams} = catalogue;
+    const ids = new Set([category, ...categories.filter(c => c.parentId === category).map(c => c.id)]);
+    const term = search.value.trim().toLowerCase();
+    const nameOf = id => categories.find(c => c.id === id)?.name || 'General';
+    const found = exams.filter(e => (!category || ids.has(e.categoryId)) &&
+      (!sub.value || e.categoryId === sub.value) && (!type.value || e.type === type.value) &&
+      (!term || [e.title,e.description,nameOf(e.categoryId)].join(' ').toLowerCase().includes(term)));
+    status.textContent = found.length + (found.length === 1 ? ' exam' : ' exams');
+    cards.replaceChildren();
+    for (const exam of found) {
+      cards.insertAdjacentHTML('beforeend', examCardHTML({
+        label: types[exam.type] || exam.type, context: nameOf(exam.categoryId),
+        title: exam.title, description: exam.description, questions: exam.questionCount,
+        duration: exam.durationMinutes, actions: '<button type="button" class="primary start-public">Start exam</button>'
+      }));
+      const button = cards.lastElementChild.querySelector('.start-public');
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        button.textContent = 'Loading…';
+        try { await onStart(exam); }
+        catch (error) {
+          status.textContent = error.message;
+          button.disabled = false;
+          button.textContent = 'Start exam';
+        }
+      });
+    }
+    if (found.length) return;
+    if (exams.length) {
+      const reset = el('button', 'Clear filters', 'secondary');
+      reset.addEventListener('click', () => {
+        search.value = type.value = '';
+        selectCategory('');
+        search.focus();
+      });
+      emptyState('No matching exams', 'Try another search or clear your filters.', reset);
+    } else {
+      const sample = el('button', 'Load sample exam', 'secondary');
+      sample.dataset.action = 'sample';
+      emptyState('No public exams yet', 'Try the sample examination while the catalogue is empty.', sample);
+    }
+  }
+
+  const byOrder = (a,b) => a.order - b.order || a.name.localeCompare(b.name);
+  function selectCategory(id) {
+    category = id;
+    for (const button of tabs.children) button.setAttribute('aria-pressed', String(button.dataset.cat === id));
+    const children = catalogue.categories.filter(c => c.parentId === id).sort(byOrder);
+    sub.replaceChildren(new Option('All subcategories',''), ...children.map(c => new Option(c.name,c.id)));
+    subField.hidden = !id || !children.length;
+    draw();
+  }
+  search.addEventListener('input', draw);
+  type.addEventListener('change', draw);
+  sub.addEventListener('change', draw);
+  async function load() {
+    try {
+      catalogue = await api('catalogue');
+      if (!root.isConnected) return;
+      tabs.replaceChildren();
+      const top = catalogue.categories.filter(c => !c.parentId).sort(byOrder);
+      for (const c of [{id:'', name:'All categories'}, ...top]) {
+        const button = el('button', c.name, 'category');
+        button.type = 'button';
+        button.dataset.cat = c.id;
+        button.addEventListener('click', () => selectCategory(c.id));
+        tabs.append(button);
+      }
+      selectCategory('');
+    } catch {
+      if (!root.isConnected) return;
+      status.textContent = 'Catalogue unavailable';
+      const retry = el('button', 'Retry', 'secondary');
+      retry.addEventListener('click', () => {
+        retry.disabled = true;
+        status.textContent = 'Loading exams…';
+        load();
+      });
+      emptyState('Couldn’t load public exams', 'Open My saved exams to continue practicing offline.', retry);
+    }
+  }
+  load();
+}
 
 // Existing V2 public snapshots use a server ID and immutable revision in their local ID.
 export const isPublicSnapshot = exam => /^public-[a-f0-9]{32}-[a-f0-9]{32}$/.test(exam.id);
