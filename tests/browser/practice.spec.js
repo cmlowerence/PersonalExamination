@@ -66,6 +66,13 @@ test('catalogue, keyboard navigation and dark mode', async ({page, portal}) => {
   await navigate(page, 'My dashboard');
   await checkLayout(page);
   await navigate(page, 'AI prompt');
+  const title = page.getByLabel('Exam title');
+  const previousTitle = await title.inputValue();
+  await title.fill('   ');
+  await page.getByRole('button', {name:'Generate prompt'}).click();
+  await expect(page.getByRole('alert')).toContainText('Enter an examination title.');
+  await expect(title).toBeFocused();
+  await title.fill(previousTitle);
   await page.getByRole('button', {name:'Generate prompt'}).click();
   await expect(page.getByLabel('Generated prompt')).not.toHaveValue('');
   await checkLayout(page);
@@ -103,8 +110,16 @@ test('private import, keyboard answers, offline resume and review', async ({page
   await page.reload();
   await page.getByRole('button', {name:'Resume'}).click();
   await expect(page.getByLabel('Enter a number')).toHaveValue('3');
-  page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', {name:'Submit examination'}).click();
+  const submit = page.getByRole('button', {name:'Submit examination', exact:true});
+  await expect(submit).toHaveCSS('transition-property', 'none');
+  await submit.click();
+  const confirmation = page.getByRole('dialog', {name:'Submit examination?'});
+  await expect(confirmation.getByRole('button', {name:'Cancel'})).toBeFocused();
+  await expect(confirmation).toHaveCSS('animation-name', 'none');
+  await page.keyboard.press('Escape');
+  await expect(submit).toBeFocused();
+  await submit.click();
+  await confirmation.getByRole('button', {name:'Submit exam', exact:true}).click();
   await expect(page.locator('.results-stats')).toContainText('2 / 5');
   await page.getByLabel('Filter answers').selectOption('flagged');
   await expect(page.locator('.review-card:visible')).toHaveCount(1);
@@ -112,6 +127,26 @@ test('private import, keyboard answers, offline resume and review', async ({page
   await checkAccessibility(page);
   await page.getByRole('button', {name:'Retry mistakes'}).click();
   await expect(page.locator('#answered-count')).toContainText('0 of 3 answered');
+});
+
+test('a timed exam expires while submission confirmation is open', async ({page, portal}) => {
+  await page.clock.install();
+  await page.goto(portal.url);
+  await page.getByRole('button', {name:'Load sample exam'}).click();
+  const json = page.getByLabel('Examination JSON');
+  const exam = JSON.parse(await json.inputValue());
+  exam.durationMinutes = 0.5;
+  await json.fill(JSON.stringify(exam));
+  await page.getByRole('button', {name:'Import examination'}).click();
+  await page.getByRole('button', {name:'Start new attempt'}).click();
+  await page.getByRole('button', {name:'Submit examination'}).click();
+  const confirmation = page.getByRole('dialog', {name:'Submit examination?'});
+  await expect(confirmation).toBeVisible();
+  await page.clock.fastForward(31000);
+  await expect(confirmation).toBeHidden();
+  await expect(page.getByText('Time expired · Results')).toBeVisible();
+  await expect(page.locator('.feedback-status')).toHaveText('Time expired. Exam submitted.');
+  await expect(page.locator('main')).toBeFocused();
 });
 
 test('publish a draft, filter the public card and start the published exam', async ({page, portal}) => {
@@ -122,16 +157,37 @@ test('publish a draft, filter the public card and start the published exam', asy
   await page.getByLabel('Category name').fill('General studies');
   await page.getByRole('button', {name:'Save category'}).click();
   await expect(page.locator('#categories')).toContainText('General studies');
-  await page.getByRole('combobox', {name:'Category', exact:true}).selectOption({label:'General studies'});
+  const publish = page.getByRole('button', {name:'Publish exam', exact:true});
+  const feedback = page.getByRole('alert');
+  const json = page.getByLabel('Examination JSON');
+  const category = page.getByRole('combobox', {name:'Category', exact:true});
+  await publish.click();
+  await expect(feedback).toContainText('Paste examination JSON or upload a JSON file');
+  await expect(feedback).toBeInViewport();
+  await expect(json).toHaveAttribute('aria-invalid', 'true');
+  await json.fill('{"schemaVersion":"1.0","id":"incomplete"}');
+  await publish.click();
+  await expect(feedback).toContainText('title: required');
+  await expect(feedback).toBeInViewport();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await page.getByLabel('Upload JSON file').setInputFiles(sample);
   await page.getByRole('button', {name:'Validate & preview'}).click();
   await expect(page.locator('#preview-output')).toContainText('5 questions');
   await page.getByRole('button', {name:'Save draft'}).click();
+  await expect(feedback).toContainText('Choose a category');
+  await expect(feedback).toBeInViewport();
+  await expect(category).toHaveAttribute('aria-invalid', 'true');
+  await category.selectOption({label:'General studies'});
+  await page.getByRole('button', {name:'Save draft'}).click();
   await expect(page.locator('#exams')).toContainText('DRAFT');
   await checkLayout(page);
   await checkAccessibility(page);
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', {name:'Publish', exact:true}).click();
+  const confirmation = page.getByRole('dialog', {name:'Publish exam?'});
+  await confirmation.getByRole('button', {name:'Cancel'}).click();
+  await expect(page.locator('#exams')).toContainText('DRAFT');
+  await page.getByRole('button', {name:'Publish', exact:true}).click();
+  await confirmation.getByRole('button', {name:'Publish exam', exact:true}).click();
   await expect(page.locator('#exams')).toContainText('PUBLISHED');
   await page.getByRole('button', {name:'Sign out'}).click();
   await expect(page.getByRole('button', {name:'Sign in'})).toBeVisible();
@@ -149,6 +205,14 @@ test('publish a draft, filter the public card and start the published exam', asy
   await expect(page.getByLabel('Search exams')).toBeFocused();
   await checkLayout(page);
   await checkAccessibility(page);
+  await page.route('**/api/exam?*', route => route.fulfill({
+    status: 404, json: {error: 'This examination is no longer available.'}
+  }), {times:1});
+  await card.getByRole('button', {name:'Start exam'}).click();
+  await expect(feedback).toContainText('This examination is no longer available.');
+  await expect(feedback).toBeInViewport();
+  await expect(page.locator('.catalogue-count')).toHaveText('1 exam');
+  await page.getByRole('button', {name:'Dismiss notification'}).click();
   await card.getByRole('button', {name:'Start exam'}).click();
   await expect(page.locator('#answered-count')).toContainText('0 of 5 answered');
 });
