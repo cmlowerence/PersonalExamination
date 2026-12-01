@@ -1,8 +1,23 @@
 import {examCardHTML} from './ui.js';
 const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n;};
 const types={mock_test:'Full-length mock',sectional_test:'Sectional test',topic_test:'Topic-wise test',previous_paper:'Previous-year paper',quiz:'Practice quiz'};
-export async function api(path,body){const res=await fetch('/api/'+path,{cache:'no-store',credentials:'same-origin',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-PE-Request':'1'},body:JSON.stringify(body)})});let out;try{out=await res.json();}catch{throw Error('Portal API is unavailable. You can still use your saved exams.');}if(!res.ok)throw Object.assign(Error(out.error||'Request failed'),{status:res.status});return out;}
-export function mountCatalogue(root, onStart) {
+export async function api(path, body) {
+  let response;
+  try {
+    response = await fetch('/api/' + path, {
+      cache: 'no-store', credentials: 'same-origin',
+      ...(body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json', 'X-PE-Request': '1'}, body: JSON.stringify(body)})
+    });
+  } catch {
+    throw Error('Could not reach the server. Check your connection and try again.');
+  }
+  let result;
+  try { result = await response.json(); }
+  catch { throw Error('The portal server is unavailable. Try again shortly.'); }
+  if (!response.ok) throw Object.assign(Error(result?.error || 'The request failed. Try again.'), {status: response.status});
+  return result;
+}
+export function mountCatalogue(root, onStart, onStartError) {
   if (!root || root.dataset.mounted) return;
   root.dataset.mounted = '1';
   root.innerHTML = `
@@ -25,7 +40,7 @@ export function mountCatalogue(root, onStart) {
   const status = root.querySelector('[role=status]');
   const cards = root.querySelector('.card-grid');
   type.append(new Option('All test types',''), ...Object.entries(types).map(([id,title]) => new Option(title,id)));
-  let category = '', catalogue;
+  let category = '', catalogue, pendingStart;
 
   function emptyState(title, detail, button) {
     const panel = el('div', undefined, 'panel empty');
@@ -53,14 +68,22 @@ export function mountCatalogue(root, onStart) {
         duration: exam.durationMinutes, actions: '<button type="button" class="primary start-public">Start exam</button>'
       }));
       const button = cards.lastElementChild.querySelector('.start-public');
+      button.disabled = Boolean(pendingStart);
+      if (pendingStart === exam) button.textContent = 'Loading…';
       button.addEventListener('click', async () => {
-        button.disabled = true;
+        pendingStart = exam;
+        for (const start of cards.querySelectorAll('.start-public')) start.disabled = true;
         button.textContent = 'Loading…';
-        try { await onStart(exam); }
+        try { await onStart(exam, () => root.isConnected); }
         catch (error) {
-          status.textContent = error.message;
-          button.disabled = false;
-          button.textContent = 'Start exam';
+          if (root.isConnected) onStartError(error);
+        } finally {
+          pendingStart = null;
+          for (const start of cards.querySelectorAll('.start-public')) {
+            start.disabled = false;
+            start.textContent = 'Start exam';
+          }
+          if (button.isConnected && document.activeElement === document.body) button.focus({preventScroll: true});
         }
       });
     }
@@ -94,8 +117,10 @@ export function mountCatalogue(root, onStart) {
   sub.addEventListener('change', draw);
   async function load() {
     try {
-      catalogue = await api('catalogue');
+      const result = await api('catalogue');
       if (!root.isConnected) return;
+      if (!Array.isArray(result?.categories) || !Array.isArray(result?.exams)) throw Error('Invalid catalogue');
+      catalogue = result;
       tabs.replaceChildren();
       const top = catalogue.categories.filter(c => !c.parentId).sort(byOrder);
       for (const c of [{id:'', name:'All categories'}, ...top]) {
