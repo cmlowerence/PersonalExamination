@@ -1,6 +1,7 @@
-import {STORAGE, parseJSON, uid, validateExam} from '../src/engine.js';
-import {api} from '../src/catalogue.js';
-import {clearNotice, confirmAction, notify} from '../src/feedback.js';
+import {STORAGE, examLanguages, parseJSON, uid, validateExam} from '../src/engine.js?v=1.2.0';
+import {api} from '../src/catalogue.js?v=1.2.0';
+import {mountTabs} from '../src/ui.js?v=1.2.0';
+import {clearNotice, confirmAction, notify} from '../src/feedback.js?v=1.2.0';
 
 const $ = id => document.getElementById(id);
 const login = $('login');
@@ -11,6 +12,8 @@ const file = $('exam-file');
 const categorySelect = examForm.elements.categoryId;
 const previewOutput = $('preview-output');
 const editorError = $('exam-error');
+const selectTab = mountTabs($('admin-tabs'));
+const {badgeOne, badgeTwo, displayOrder} = examForm.elements;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -23,22 +26,26 @@ let state = null;
 let editedCategory = null;
 let editedExam = null;
 let editorRevision = null;
+let originalCard;
 let busy = false;
 
 function clearEditorIssue(field) {
   if (editorError.hidden) return;
   if (field && !field.hasAttribute('aria-invalid')) return;
   editorError.hidden = true;
-  for (const control of [json, categorySelect]) {
+  for (const control of [json, categorySelect, badgeOne, badgeTwo, displayOrder]) {
     control.removeAttribute('aria-invalid');
-    control.removeAttribute('aria-describedby');
+    const description = (control.getAttribute('aria-describedby') || '').split(' ').filter(id => id && id !== editorError.id);
+    if (description.length) control.setAttribute('aria-describedby', description.join(' '));
+    else control.removeAttribute('aria-describedby');
   }
   clearNotice();
 }
 
 function editorIssue(field, error) {
   field.setAttribute('aria-invalid', 'true');
-  field.setAttribute('aria-describedby', editorError.id);
+  const description = field.getAttribute('aria-describedby');
+  field.setAttribute('aria-describedby', description ? description + ' ' + editorError.id : editorError.id);
   editorError.textContent = error.message;
   editorError.hidden = false;
   throw error;
@@ -50,7 +57,10 @@ function authenticated(ok) {
   $('workspace').hidden = !ok;
   $('logout').hidden = !ok;
   if (ok) return;
+  selectTab('tab-exams');
   state = editedCategory = editedExam = editorRevision = null;
+  originalCard = undefined;
+  $('save-card').hidden = true;
   resetValidatedForm(login);
   resetValidatedForm(categoryForm);
   examForm.reset();
@@ -149,7 +159,7 @@ function drawExams() {
   const root = $('exams');
   const term = $('exam-search').value.trim().toLowerCase();
   const status = $('status-filter').value;
-  const exams = [...state.exams].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const exams = [...state.exams].sort((a, b) => a.displayOrder - b.displayOrder || b.updatedAt.localeCompare(a.updatedAt))
     .filter(e => (!status || e.status === status) && e.title.toLowerCase().includes(term));
   root.replaceChildren();
   for (const exam of exams) {
@@ -160,6 +170,8 @@ function drawExams() {
     row.append(element('h3', exam.title));
     const details = element('p', undefined, 'admin-row-details');
     details.append(element('span', exam.status.toUpperCase(), 'exam-type'), element('span', `${exam.questionCount} questions · ${category ? categoryLabel(category) : 'Uncategorized'}`));
+    for (const badge of exam.badges) details.append(element('span', badge, 'exam-badge'));
+    details.append(element('span', 'Order ' + exam.displayOrder));
     row.append(details);
     const buttons = element('div', undefined, 'actions');
     buttons.append(
@@ -214,9 +226,11 @@ function resetCategory() {
 
 function resetExam() {
   editedExam = editorRevision = null;
+  originalCard = undefined;
   examForm.reset();
   clearEditorIssue();
   $('editor-title').textContent = 'New examination';
+  $('save-card').hidden = true;
   previewOutput.replaceChildren();
   if (state) fillSelects();
 }
@@ -232,11 +246,17 @@ async function loadExam(exam, duplicate) {
   } else {
     editedExam = exam.id;
     editorRevision = result.metadata.revision;
+    const metadata = result.metadata;
+    originalCard = metadata;
+    [badgeOne.value, badgeTwo.value] = [metadata.badges[0] || '', metadata.badges[1] || ''];
+    displayOrder.value = metadata.displayOrder;
+    $('save-card').hidden = false;
   }
   json.value = JSON.stringify(content, null, 2);
   categorySelect.value = exam.categoryId;
   examForm.elements.type.value = exam.type;
   $('editor-title').textContent = duplicate ? 'Duplicate examination' : 'Editing ' + exam.title;
+  selectTab('tab-editor');
   json.focus();
 }
 
@@ -252,8 +272,13 @@ async function openWorkspace() {
 
 async function mutate(body) {
   if (!state) throw Error('Sign in first.');
-  if (body.action === 'saveExam' && editedExam && state.exams.find(exam => exam.id === editedExam)?.revision !== editorRevision) {
-    throw Error('This exam changed. Reopen it before saving.');
+  const editsExam = editedExam && ['saveExam','saveCard'].includes(body.action);
+  if (editsExam) {
+    const current = state.exams.find(exam => exam.id === editedExam);
+    if (current?.revision !== editorRevision || current.displayOrder !== originalCard?.displayOrder ||
+      JSON.stringify(current.badges) !== JSON.stringify(originalCard?.badges)) {
+      throw Error('This exam or its card details changed. Reopen it before saving.');
+    }
   }
   const result = await api('admin', {...body, catalogueRevision: state.revision});
   state = result.catalogue;
@@ -290,6 +315,8 @@ function preview() {
   box.setAttribute('aria-label', 'Examination answer preview');
   box.append(element('strong', `${exam.title} · ${exam.questions.length} questions`),
     element('p', `Marking: +${exam.marking.correct}, ${exam.marking.incorrect} wrong, ${exam.marking.unattempted} skipped`));
+  const languages = examLanguages(exam);
+  if (languages.length > 1) box.append(element('p', 'Question languages: ' + languages.join(', ')));
   for (const [i, question] of exam.questions.entries()) {
     box.append(element('h3', `${i + 1}. ${question.question}`));
     if (question.passage) box.append(element('p', question.passage));
@@ -313,6 +340,7 @@ async function save(status) {
   const exam = validateJSON();
   const categoryId = categorySelect.value;
   if (!categoryId) editorIssue(categorySelect, Error('Choose a category before saving the examination.'));
+  const details = readCardDetails();
   const published = state.exams.find(e => e.id === editedExam)?.status === 'published';
   if (status === 'published' && !await confirmAction({
     title: 'Publish examination?', message: 'This version will appear in the public catalogue.', label: 'Publish exam'
@@ -320,10 +348,21 @@ async function save(status) {
   if (status === 'draft' && published && !await confirmAction({
     title: 'Save as a draft?', message: 'Saving this version as a draft removes the examination from the public catalogue.', label: 'Save as draft'
   })) return;
-  const result = await mutate({action: 'saveExam', id: editedExam, categoryId, type: examForm.elements.type.value, status, exam});
+  const result = await mutate({action: 'saveExam', id: editedExam, categoryId, type: examForm.elements.type.value, status, exam, ...details});
   editedExam = result.id;
   editorRevision = result.revision;
+  originalCard = state.exams.find(exam => exam.id === editedExam);
+  $('save-card').hidden = false;
   $('editor-title').textContent = 'Editing ' + exam.title;
+}
+
+function readCardDetails() {
+  const badges = [badgeOne.value.trim(), badgeTwo.value.trim()].filter(Boolean);
+  if (badges.length === 2 && badges[0].toLowerCase() === badges[1].toLowerCase()) {
+    editorIssue(badgeTwo, Error('Use two different badges.'));
+  }
+  if (!displayOrder.validity.valid) editorIssue(displayOrder, Error('Enter a whole number from −10,000 to 10,000 for display order.'));
+  return {badges, displayOrder: displayOrder.valueAsNumber};
 }
 
 function requireField(field, valid, message) {
@@ -370,6 +409,7 @@ onClick('refresh', async () => {
 });
 onClick('new-exam', () => {
   resetExam();
+  selectTab('tab-editor');
   json.focus();
 });
 onClick('cancel-category', () => {
@@ -412,6 +452,15 @@ examForm.addEventListener('submit', event => event.preventDefault());
 onClick('preview', preview, 'Couldn’t validate the examination');
 onClick('save-draft', () => save('draft'), 'Couldn’t save the draft');
 onClick('publish', () => save('published'), 'Couldn’t publish the examination');
+onClick('save-card', async () => {
+  if (!editedExam) return;
+  clearEditorIssue();
+  await mutate({action: 'saveCard', id: editedExam, ...readCardDetails()});
+  originalCard = state.exams.find(exam => exam.id === editedExam);
+}, 'Couldn’t save card details');
+for (const control of [badgeOne, badgeTwo, displayOrder]) {
+  control.addEventListener('input', () => clearEditorIssue(control));
+}
 file.addEventListener('change', () => {
   const selection = file.files[0];
   if (!selection) return;

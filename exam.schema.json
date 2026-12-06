@@ -60,6 +60,10 @@
       "items": {
         "$ref": "#/$defs/question"
       }
+    },
+    "language": {
+      "$ref": "#/$defs/language",
+      "description": "Language of original question content. Defaults to en for language selection."
     }
   },
   "$defs": {
@@ -215,6 +219,24 @@
             "type": "string",
             "pattern": "\\S"
           }
+        },
+        "language": {
+          "$ref": "#/$defs/language"
+        },
+        "languageLocked": {
+          "type": "boolean",
+          "description": "Keep original wording for language-subject questions."
+        },
+        "translations": {
+          "type": "object",
+          "maxProperties": 12,
+          "propertyNames": {
+            "$ref": "#/$defs/language"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/translation"
+          },
+          "description": "Translate the full question, any passage and all options using the original option IDs."
         }
       },
       "allOf": [
@@ -295,8 +317,66 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "languageLocked"
+            ],
+            "properties": {
+              "languageLocked": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "translations": {
+                "maxProperties": 0
+              }
+            }
+          }
         }
       ]
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$"
+    },
+    "translation": {
+      "type": "object",
+      "required": [
+        "question"
+      ],
+      "properties": {
+        "question": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "passage": {
+          "type": "string"
+        },
+        "options": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "explanation": {
+          "type": "string"
+        },
+        "additionalInfo": {
+          "type": "string"
+        },
+        "optionExplanations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
     }
   }
 }

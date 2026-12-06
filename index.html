@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#164942">
+  <meta name="theme-color" content="#202351">
   <meta name="description" content="Free mock examinations and private offline practice">
   <title>Personal Exam</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg">
-  <link rel="stylesheet" href="src/style.css">
+  <link rel="stylesheet" href="src/style.css?v=1.2.0">
   <script src="src/math-config.js"></script>
   <script defer src="vendor/mathjax-tex-svg.js"></script>
-  <script type="module" src="src/app.js"></script>
+  <script type="module" src="src/app.js?v=1.2.0"></script>
 </head>
 <body>
   <a id="skip" class="skip-link" href="#app">Skip to content</a>
@@ -23,7 +23,10 @@
     <nav id="nav" aria-label="Main navigation"></nav>
   </header>
   <main id="app" tabindex="-1"></main>
-  <footer class="site-footer"><span>Personal Exam</span><a href="./admin/index.html">Administration</a></footer>
+  <footer class="site-footer">
+    <span>Personal Exam <small class="muted">v1.2.0</small></span>
+    <div class="footer-links"><a href="https://github.com/cmlowerence">GitHub profile</a><a href="https://github.com/cmlowerence?tab=repositories">Repositories</a><a href="./admin/index.html">Administration</a></div>
+  </footer>
   <noscript>Enable JavaScript to use Personal Exam.</noscript>
 </body>
 </html>
