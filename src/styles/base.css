@@ -43,7 +43,11 @@
   --motion: 180ms cubic-bezier(.2, .7, .25, 1);
   --sans: Manrope, "Noto Sans Devanagari", system-ui, sans-serif;
   --gutter: clamp(16px, 4vw, 48px);
+  --button-size: 36px;
   font: 16px/1.6 var(--sans);
+}
+@media (pointer: coarse) {
+  :root { --button-size: 40px; }
 }
 html[data-theme=dark] {
   color-scheme: dark;
@@ -87,12 +91,12 @@ button, .file-btn, .navlink, .admin-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: .5rem;
+  gap: .375rem;
   max-width: 100%;
-  min-height: 44px;
-  padding: .57rem 1rem;
+  min-height: var(--button-size);
+  padding: .36rem .7rem;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 9px;
   background: var(--panel);
   color: var(--text);
   font-size: .875rem;
@@ -114,6 +118,13 @@ button.danger:hover:not(:disabled) { background: var(--error-bg); border-color: 
 .danger-primary:hover:not(:disabled) { background: var(--danger-hover); border-color: var(--danger-hover); }
 .good { color: var(--green); }
 .wide { width: 100%; }
+.ui-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; font: 700 1.1rem/1 "Segoe UI Symbol", "DejaVu Sans", system-ui, sans-serif; }
+.profile-icon, .folder-icon { position: relative; width: 16px; height: 16px; }
+.profile-icon::before, .profile-icon::after, .folder-icon::before, .folder-icon::after { content: ""; position: absolute; border: 1.5px solid; }
+.profile-icon::before { inset: 0 5px auto; height: 6px; border-radius: 50%; }
+.profile-icon::after { inset: 8px 1px 0; border-radius: 8px 8px 3px 3px; }
+.folder-icon::before { inset: 4px 0 1px; border-radius: 2px; }
+.folder-icon::after { inset: 1px 8px auto 0; height: 3px; border-bottom: 0; border-radius: 2px 2px 0 0; }
 :focus-visible, .file-btn:focus-within {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
@@ -145,14 +156,16 @@ main:focus, .question-text:focus { outline: none; }
 .brand small { display: block; color: var(--muted); font: 650 .7rem/1.5 var(--sans); letter-spacing: .04em; }
 nav { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
 .navlink { background: transparent; border-color: transparent; border-radius: 10px; color: var(--muted); }
+.navlink > .ui-icon { display: none; }
 .navlink[aria-current] { background: var(--soft); color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
 #menu-toggle { display: none; }
 main, .site-footer { width: min(calc(100% - 2 * var(--gutter)), 1160px); margin-inline: auto; }
 main { min-height: calc(100vh - 155px); padding-block: clamp(22px, 3vw, 42px) 52px; }
-.site-footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-top: 1px solid var(--border); min-height: 70px; font-size: .85rem; color: var(--muted); }
-.site-footer span { font: 800 .95rem var(--sans); }
-.footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .95rem; }
-.site-footer a { display: inline-flex; align-items: center; min-height: 44px; }
+.site-footer { display: flex; justify-content: space-between; align-items: center; gap: .5rem; border-top: 1px solid var(--border); min-height: 58px; font-size: .85rem; color: var(--muted); }
+.site-footer > span { font: 800 .95rem var(--sans); }
+.site-footer small { font-size: .75rem; }
+.footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .85rem; }
+.site-footer a { display: inline-flex; align-items: center; gap: .3rem; min-height: var(--button-size); }
 h1, h2, h3, p { margin: 0 0 .75rem; }
 h1, h2 { font-weight: 800; line-height: 1.13; letter-spacing: -.045em; }
 h1 { font-size: clamp(2.25rem, 4.4vw, 3.5rem); }
@@ -164,10 +177,10 @@ h3 { font-size: 1.12rem; line-height: 1.35; }
 .heading p { max-width: 70ch; }
 .muted { font-size: .9rem; }
 .panel { min-width: 0; padding: clamp(18px, 2.2vw, 28px); background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 16px; }
-.actions, .section-head, .question-top, .history { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.actions, .section-head, .history { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .actions { margin-block: 1rem; }
 .actions:last-child, .panel > :last-child, .empty > :last-child { margin-bottom: 0; }
-.section-head, .question-top, .history { justify-content: space-between; }
+.section-head, .history { justify-content: space-between; }
 .section-head { margin: 24px 0 14px; }
 .section-head h2, .history strong { margin: 0; }
 .spaced { margin-top: 32px; }

@@ -1,7 +1,7 @@
 import {answered, formatMarks, validResponse} from '../../domain/scoring.js';
 import {examLanguages, questionText} from '../../domain/translations.js';
 import {btn, esc} from '../../browser/components/html.js';
-import {languageAttribute, languagePicker} from '../../browser/components/language-picker.js';
+import {languageAttribute, languageToggle} from '../../browser/components/language-picker.js';
 import {clock} from '../../browser/format.js';
 
 export function palette(attempt) {
@@ -20,15 +20,16 @@ export function quizHTML(exam, attempt, status, paletteOpen) {
   const value = attempt.answers[q.id];
   const marking = q.marking || exam.marking;
   const count = attempt.order.filter(id => answered(attempt.answers[id])).length;
-  const requested = attempt.language || examLanguages(exam)[0];
+  const languages = examLanguages(exam);
+  const requested = attempt.language || languages[0];
   const {language, original, translation} = questionText(exam, q, requested);
   const lang = languageAttribute(language);
   const passage = translation?.passage ?? q.passage;
-  const timerText = attempt.deadline === null ? 'Time elapsed' : 'Time remaining';
+  const timerText = attempt.deadline === null ? 'Elapsed' : 'Remaining';
   const now = Date.now();
   const time = attempt.deadline === null ? now - attempt.startedAt : attempt.deadline - now;
   const locked = q.languageLocked ? 'Language question · original wording' :
-    (!translation && requested !== (original || examLanguages(exam)[0]) ? 'Translation unavailable · original wording' : '');
+    (!translation && requested !== (original || languages[0]) ? 'Translation unavailable · original wording' : '');
   const numeric = `<label for="numeric">Enter ${q.type === 'integer' ? 'an integer' : 'a number'}</label>
     <input id="numeric" aria-describedby="numeric-warning" type="text" inputmode="decimal" maxlength="100" autocomplete="off"
       value="${esc(value || '')}" placeholder="Enter your answer">
@@ -45,29 +46,31 @@ export function quizHTML(exam, attempt, status, paletteOpen) {
   const marked = attempt.review.includes(q.id);
   return `<div class="quiz-topbar" role="region" aria-label="Exam status">
       <div class="quiz-title"><h1>${esc(exam.title)}</h1><p class="muted" id="answered-count">${count} of ${attempt.order.length} answered</p></div>
-      <div class="timer" role="timer" aria-labelledby="timer-label"><small id="timer-label">${timerText}</small><strong id="timer">${clock(time)}</strong></div>
-      ${btn('Save & exit','exit')}
+      <div class="timer" role="timer" aria-label="Time ${timerText.toLowerCase()}"><small aria-hidden="true">${timerText}</small><strong id="timer">${clock(time)}</strong></div>
+      <div class="quiz-tools">${btn('Save & exit','exit','title="Save &amp; exit"','secondary','⇥')}
+        ${languageToggle(languages, requested)}</div>
     </div>
     <div class="progress" aria-hidden="true"><span id="progress" style="width:${100 * count / attempt.order.length}%"></span></div>
     <div class="exam-layout">
       <section class="panel question">
         <div class="question-top">
-          <div><div class="eyebrow">${esc(q.section)}${q.topic ? ' / ' + esc(q.topic) : ''}</div>
-          <strong>Question ${attempt.index+1} of ${attempt.order.length}</strong></div>
+          <div class="eyebrow">${esc(q.section)}${q.topic ? ' / ' + esc(q.topic) : ''}</div>
+          <strong>Question ${attempt.index+1} of ${attempt.order.length}</strong>
           <div class="marks"><span><span class="sr-only">Correct marks </span>+${formatMarks(marking.correct)}</span><span><span class="sr-only">Incorrect marks </span>${formatMarks(marking.incorrect)}</span></div>
         </div>
-        ${languagePicker(exam, requested, 'quiz-language')}
         ${locked ? `<p class="muted language-note">${locked}</p>` : ''}
         ${passage ? `<div class="passage math" dir="auto"${lang}>${esc(passage)}</div>` : ''}
         <h2 class="math question-text" tabindex="-1" dir="auto"${lang}>${esc(translation?.question ?? q.question)}</h2>
         ${choices}${status}
-        <div class="actions question-actions">
-          ${btn('Clear response','clear')}
-          ${btn(marked ? 'Unmark review' : 'Mark for review','flag',`aria-pressed="${marked}"`)}
-        </div>
-        <div class="actions exam-controls">
-          ${btn('Previous','prev',attempt.index === 0 ? 'disabled' : '')}
-          ${btn(attempt.index === attempt.order.length-1 ? 'Submit exam' : 'Save & next',attempt.index === attempt.order.length-1 ? 'submit' : 'next','','primary')}
+        <div class="question-controls">
+          <div class="question-tools">
+            ${btn('Clear response','clear','title="Clear response"','secondary','↺')}
+            ${btn(marked ? 'Unmark review' : 'Mark for review','flag',`aria-pressed="${marked}" title="${marked ? 'Unmark review' : 'Mark for review'}"`,'secondary','⚑')}
+          </div>
+          <div class="question-tools">
+            ${btn('Previous','prev',`title="Previous" ${attempt.index === 0 ? 'disabled' : ''}`,'secondary','‹')}
+            ${btn(attempt.index === attempt.order.length-1 ? 'Submit exam' : 'Save & next',attempt.index === attempt.order.length-1 ? 'submit' : 'next','','primary')}
+          </div>
         </div>
       </section>
       <aside class="panel palette" aria-label="Question navigation">

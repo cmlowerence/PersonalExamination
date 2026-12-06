@@ -14,8 +14,8 @@
   <header class="top">
     <a class="brand" href="../index.html"><img src="../icon.svg" width="38" height="38" alt=""><span>Personal Exam<small>Administration</small></span></a>
     <nav aria-label="Administration">
-      <a class="admin-link" href="../index.html">Public site</a>
-      <button id="logout" class="secondary" type="button" hidden>Sign out</button>
+      <a class="admin-link" href="../index.html" title="Public site"><span class="ui-icon" aria-hidden="true">⌂</span><span class="compact-label">Public site</span></a>
+      <button id="logout" class="secondary" type="button" title="Sign out" hidden><span class="ui-icon" aria-hidden="true">⇥</span><span class="compact-label">Sign out</span></button>
     </nav>
   </header>
   <main id="admin-main" tabindex="-1">
@@ -48,6 +48,12 @@
       <div id="admin-panels"></div>
     </section>
   </main>
-  <footer class="site-footer"><span>Personal Exam</span><div class="footer-links"><a href="https://github.com/cmlowerence">GitHub profile</a><a href="https://github.com/cmlowerence?tab=repositories">Repositories</a></div></footer>
+  <footer class="site-footer">
+    <span>Personal Exam</span>
+    <div class="footer-links">
+      <a href="https://github.com/cmlowerence" title="GitHub profile"><span class="ui-icon profile-icon" aria-hidden="true"></span><span class="compact-label">GitHub profile</span></a>
+      <a href="https://github.com/cmlowerence?tab=repositories" title="Repositories"><span class="ui-icon folder-icon" aria-hidden="true"></span><span class="compact-label">Repositories</span></a>
+    </div>
+  </footer>
 </body>
 </html>

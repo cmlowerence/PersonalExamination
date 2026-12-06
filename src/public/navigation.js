@@ -1,3 +1,5 @@
+import {iconLabel} from '../browser/components/html.js';
+
 export function mountNavigation(main, location, canCloseMenu) {
   const nav = document.getElementById('nav');
   const toggle = document.getElementById('menu-toggle');
@@ -27,9 +29,9 @@ export function mountNavigation(main, location, canCloseMenu) {
   return {
     render(page) {
       const parent = ['exam','detail','results'].includes(page) ? 'library' : page;
-      const links = [['home','Explore'],['dashboard','My dashboard'],['library','My tests'],
-        ['import','Import'],['prompt','AI prompt'],['settings','Settings']]
-        .map(([route,label]) => `<a class="navlink" href="#${route}" ${parent === route ? `aria-current="${page === route ? 'page' : 'location'}"` : ''}>${label}</a>`).join('');
+      const links = [['home','Explore','⌂'],['dashboard','My dashboard','▦'],['library','My tests','▤'],
+        ['import','Import','⇧'],['prompt','AI prompt','✦'],['settings','Settings','⚙︎']]
+        .map(([route,label,icon]) => `<a class="navlink" href="#${route}" title="${label}" ${parent === route ? `aria-current="${page === route ? 'page' : 'location'}"` : ''}>${iconLabel(label,icon)}</a>`).join('');
       if (rendered !== links) {
         nav.innerHTML = links;
         rendered = links;

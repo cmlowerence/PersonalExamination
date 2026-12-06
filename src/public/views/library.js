@@ -22,7 +22,7 @@ function examCard(db, e){
     questions: e.questions.length, duration: e.durationMinutes, marking: markingRanges(e),
     history: result ? `${history} · Last score ${fmt(result.score)}/${fmt(result.max)}` : '',
     actions: btn(ongoing?'Resume':'Start exam',ongoing?'resume':'start',data(ongoing?'attempt':'exam',ongoing?.id||e.id),'primary')
-      + btn('Details','detail',data('exam',e.id))
+      + btn('Details','detail',`${data('exam',e.id)} title="Details"`,'secondary','ⓘ')
   });
 }
 
