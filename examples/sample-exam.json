@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "id": "sample-exam-01",
   "title": "Sample examination — General practice",
-  "description": "Five questions for testing the exam engine. Illustrative marking scheme.",
+  "description": "Five bilingual questions covering Himachal Pradesh history, mathematics and general science.",
   "durationMinutes": 10,
   "marking": {
     "correct": 1,
@@ -47,7 +47,26 @@
         "c": "Territorial reorganisation enlarged Himachal Pradesh in 1966.",
         "d": "The Constitution of India came into force on this date."
       },
-      "additionalInfo": "25 January is celebrated as Statehood Day in Himachal Pradesh."
+      "additionalInfo": "25 January is celebrated as Statehood Day in Himachal Pradesh.",
+      "translations": {
+        "hi": {
+          "question": "हिमाचल प्रदेश को पूर्ण राज्य का दर्जा कब मिला?",
+          "options": {
+            "a": "15 अप्रैल 1948",
+            "b": "25 जनवरी 1971",
+            "c": "1 नवंबर 1966",
+            "d": "26 जनवरी 1950"
+          },
+          "explanation": "हिमाचल प्रदेश को 25 जनवरी 1971 को पूर्ण राज्य का दर्जा मिला।",
+          "optionExplanations": {
+            "a": "1948 में हिमाचल प्रदेश का गठन मुख्य आयुक्त प्रांत के रूप में हुआ था।",
+            "b": "इस दिन हिमाचल प्रदेश पूर्ण राज्य बना।",
+            "c": "1966 में क्षेत्रीय पुनर्गठन से हिमाचल प्रदेश का क्षेत्र बढ़ा था।",
+            "d": "इस दिन भारत का संविधान लागू हुआ था।"
+          },
+          "additionalInfo": "25 जनवरी को हिमाचल प्रदेश में राज्यत्व दिवस मनाया जाता है।"
+        }
+      }
     },
     {
       "id": "q002",
@@ -58,7 +77,13 @@
       "question": "Find the positive solution of $x^2-9=0$.",
       "correctValue": 3,
       "tolerance": 0,
-      "explanation": "$x^2=9$, so $x=\\pm3$. The positive solution is 3."
+      "explanation": "$x^2=9$, so $x=\\pm3$. The positive solution is 3.",
+      "translations": {
+        "hi": {
+          "question": "$x^2-9=0$ का धनात्मक हल ज्ञात कीजिए।",
+          "explanation": "$x^2=9$ से $x=\\pm3$ मिलता है। धनात्मक हल 3 है।"
+        }
+      }
     },
     {
       "id": "q003",
@@ -95,6 +120,24 @@
         "b": "Derived unit of force, kg·m/s².",
         "c": "Base unit of time.",
         "d": "Derived unit of energy, kg·m²/s²."
+      },
+      "translations": {
+        "hi": {
+          "question": "इनमें से कौन-सी SI की मूल इकाइयाँ हैं? सभी सही विकल्प चुनिए।",
+          "options": {
+            "a": "मीटर",
+            "b": "न्यूटन",
+            "c": "सेकंड",
+            "d": "जूल"
+          },
+          "explanation": "मीटर और सेकंड SI की मूल इकाइयाँ हैं। न्यूटन और जूल व्युत्पन्न इकाइयाँ हैं।",
+          "optionExplanations": {
+            "a": "लंबाई की मूल इकाई।",
+            "b": "बल की व्युत्पन्न इकाई, kg·m/s²।",
+            "c": "समय की मूल इकाई।",
+            "d": "ऊर्जा की व्युत्पन्न इकाई, kg·m²/s²।"
+          }
+        }
       }
     },
     {
@@ -117,7 +160,17 @@
       "correctAnswers": [
         "true"
       ],
-      "explanation": "During the light-dependent reactions of oxygenic photosynthesis, water is oxidised, releasing oxygen."
+      "explanation": "During the light-dependent reactions of oxygenic photosynthesis, water is oxidised, releasing oxygen.",
+      "translations": {
+        "hi": {
+          "question": "हरे पौधों में प्रकाश संश्लेषण के दौरान जल के विघटन से ऑक्सीजन निकलती है।",
+          "options": {
+            "true": "सत्य",
+            "false": "असत्य"
+          },
+          "explanation": "ऑक्सीजन उत्पन्न करने वाले प्रकाश संश्लेषण की प्रकाश-निर्भर अभिक्रियाओं में जल का ऑक्सीकरण होता है और ऑक्सीजन निकलती है।"
+        }
+      }
     },
     {
       "id": "q005",
@@ -147,7 +200,21 @@
       "correctAnswers": [
         "b"
       ],
-      "explanation": "संख्या = 15 ÷ 0.25 = 60।"
+      "explanation": "संख्या = 15 ÷ 0.25 = 60।",
+      "language": "hi",
+      "translations": {
+        "en": {
+          "question": "25% of a number is 15. What is the number?",
+          "options": {
+            "a": "45",
+            "b": "60",
+            "c": "75",
+            "d": "90"
+          },
+          "explanation": "The number is 15 ÷ 0.25 = 60."
+        }
+      }
     }
-  ]
+  ],
+  "language": "en"
 }

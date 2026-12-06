@@ -1,4 +1,4 @@
-import {examCardHTML} from './ui.js';
+import {examCardHTML, markingHTML} from './ui.js?v=1.2.0';
 const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n;};
 const types={mock_test:'Full-length mock',sectional_test:'Sectional test',topic_test:'Topic-wise test',previous_paper:'Previous-year paper',quiz:'Practice quiz'};
 export async function api(path, body) {
@@ -24,9 +24,10 @@ export function mountCatalogue(root, onStart, onStartError) {
     <div class="section-head catalogue-heading"><h2>Public examinations</h2>
       <span class="catalogue-count" role="status">Loading exams…</span></div>
     <div class="catalogue-filters panel">
-      <div class="catalogue-tools">
+      <div class="catalogue-tools public-filters">
         <label>Search exams<span class="search-field"><input type="search" placeholder="Search by title or category"></span></label>
         <label>Test type<select class="type-filter"></select></label>
+        <label>Sort by<select class="sort-filter"><option value="preferred">Recommended</option><option value="latest">Recently updated</option><option value="title">Title A–Z</option></select></label>
       </div>
       <div class="category-tabs" role="group" aria-label="Category"></div>
       <label class="sub-filter" hidden>Subcategory<select></select></label>
@@ -34,6 +35,7 @@ export function mountCatalogue(root, onStart, onStartError) {
     <div class="card-grid"></div>`;
   const search = root.querySelector('input');
   const type = root.querySelector('.type-filter');
+  const sort = root.querySelector('.sort-filter');
   const tabs = root.querySelector('.category-tabs');
   const subField = root.querySelector('.sub-filter');
   const sub = subField.querySelector('select');
@@ -41,6 +43,25 @@ export function mountCatalogue(root, onStart, onStartError) {
   const cards = root.querySelector('.card-grid');
   type.append(new Option('All test types',''), ...Object.entries(types).map(([id,title]) => new Option(title,id)));
   let category = '', catalogue, pendingStart;
+  const legacyCards = new WeakMap();
+  const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting) continue;
+      observer.unobserve(target);
+      loadMarking(target, legacyCards.get(target));
+    }
+  }, {rootMargin: '100px'}) : null;
+
+  async function loadMarking(card, exam) {
+    try {
+      const query = new URLSearchParams({id:exam.id, revision:exam.revision, summary:'1'});
+      const result = await api('exam?' + query);
+      exam.marking = result.metadata.marking;
+      if (card.isConnected) card.querySelector('.card-marking').innerHTML = markingHTML(exam.marking);
+    } catch {
+      // Older catalogue entries can still be opened if their summaries cannot load.
+    }
+  }
 
   function emptyState(title, detail, button) {
     const panel = el('div', undefined, 'panel empty');
@@ -58,16 +79,30 @@ export function mountCatalogue(root, onStart, onStartError) {
     const nameOf = id => categories.find(c => c.id === id)?.name || 'General';
     const found = exams.filter(e => (!category || ids.has(e.categoryId)) &&
       (!sub.value || e.categoryId === sub.value) && (!type.value || e.type === type.value) &&
-      (!term || [e.title,e.description,nameOf(e.categoryId)].join(' ').toLowerCase().includes(term)));
+      (!term || [e.title,e.description,nameOf(e.categoryId),...(e.badges || [])].join(' ').toLowerCase().includes(term)));
+    found.sort((a,b) => {
+      const newest = () => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || a.title.localeCompare(b.title);
+      if (sort.value === 'title') return a.title.localeCompare(b.title) || newest();
+      if (sort.value === 'latest') return newest();
+      return (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || newest();
+    });
     status.textContent = found.length + (found.length === 1 ? ' exam' : ' exams');
+    observer?.disconnect();
     cards.replaceChildren();
     for (const exam of found) {
       cards.insertAdjacentHTML('beforeend', examCardHTML({
         label: types[exam.type] || exam.type, context: nameOf(exam.categoryId),
         title: exam.title, description: exam.description, questions: exam.questionCount,
-        duration: exam.durationMinutes, actions: '<button type="button" class="primary start-public">Start exam</button>'
+        duration: exam.durationMinutes, badges: exam.badges, marking: exam.marking,
+        actions: '<button type="button" class="primary start-public">Start exam</button>'
       }));
-      const button = cards.lastElementChild.querySelector('.start-public');
+      const card = cards.lastElementChild;
+      if (!exam.marking) {
+        legacyCards.set(card, exam);
+        if (observer) observer.observe(card);
+        else loadMarking(card, exam);
+      }
+      const button = card.querySelector('.start-public');
       button.disabled = Boolean(pendingStart);
       if (pendingStart === exam) button.textContent = 'Loading…';
       button.addEventListener('click', async () => {
@@ -92,6 +127,7 @@ export function mountCatalogue(root, onStart, onStartError) {
       const reset = el('button', 'Clear filters', 'secondary');
       reset.addEventListener('click', () => {
         search.value = type.value = '';
+        sort.value = 'preferred';
         selectCategory('');
         search.focus();
       });
@@ -114,6 +150,7 @@ export function mountCatalogue(root, onStart, onStartError) {
   }
   search.addEventListener('input', draw);
   type.addEventListener('change', draw);
+  sort.addEventListener('change', draw);
   sub.addEventListener('change', draw);
   async function load() {
     try {
@@ -144,6 +181,7 @@ export function mountCatalogue(root, onStart, onStartError) {
     }
   }
   load();
+  return () => observer?.disconnect();
 }
 
 // Existing V2 public snapshots use a server ID and immutable revision in their local ID.

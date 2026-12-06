@@ -1,6 +1,16 @@
-# Personal Exam v2.0 — public exam portal
+# Personal Exam v1.2.0
 
-A free-to-browse examination portal plus the existing private exam player. One admin publishes JSON feeders; visitors do not need accounts. All attempt data stays in the visitor's browser. The original v1.0 feeder format and `personal-exam-v1` LocalStorage key are unchanged.
+A free-to-browse examination portal and private exam player. One admin publishes JSON feeders, and visitors can practice without an account. Attempt data stays in the visitor's browser. This release accepts existing v1.0 exam JSON and local backups.
+
+## Languages, card settings, and PDFs
+
+Set an optional exam-level `language` such as `en` or `hi`. For individual questions you can set `language` to override it. Use `translations` keyed by language code, with a translated `question`, `passage` when present, and `options` keyed by the original option IDs. Translated `explanation` and `optionExplanations` are optional. For questions that test a language, set `languageLocked` to `true` and keep the original wording. The sample exam shows both English and Hindi text.
+
+In the admin Exam editor, set up to two badges and a display order for the public card. Lower numbers appear first in Recommended order. Save card details updates an existing listing without changing its exam revision. The app calculates correct marks and any deductions from the exam, including question-level overrides.
+
+The Question timing results tab shows recorded time for each question and adds time from revisits. Timing pauses when the quiz is hidden, when you leave the quiz, or when the submission dialog is open. The exam deadline continues to run. Exports include milliseconds in each result row. A dash indicates a question with no recorded time.
+
+Use Question paper PDF or Answer key PDF from exam details or answer review, then select Save as PDF in the browser print dialog. From answer review the PDFs use the question and option order of that attempt. The AI prompt generator also offers an option to request two separate PDFs from the AI tool.
 
 ## Upgrade the existing repository safely
 

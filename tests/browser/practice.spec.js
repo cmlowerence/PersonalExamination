@@ -67,14 +67,23 @@ test('catalogue, keyboard navigation and dark mode', async ({page, portal}) => {
   await checkLayout(page);
   await navigate(page, 'AI prompt');
   const title = page.getByLabel('Exam title');
-  const previousTitle = await title.inputValue();
+  await expect(title).toHaveValue('');
+  await expect(page.getByLabel('Question count')).toHaveValue('');
+  await expect(page.getByLabel('Generated prompt')).toHaveValue('');
   await title.fill('   ');
   await page.getByRole('button', {name:'Generate prompt'}).click();
   await expect(page.getByRole('alert')).toContainText('Enter an examination title.');
   await expect(title).toBeFocused();
-  await title.fill(previousTitle);
+  await title.fill('Practice paper');
+  await page.getByLabel('Question count').fill('12');
+  await page.getByLabel('Correct marks', {exact:true}).fill('1');
+  await page.getByLabel('Incorrect marks').fill('0');
+  await page.getByLabel('Test description').fill('General studies, history 60%, geography 40%.');
+  await page.getByLabel('Translation language codes').fill('hi');
+  await page.getByLabel('Request a question paper PDF and a separate answer key PDF').check();
   await page.getByRole('button', {name:'Generate prompt'}).click();
-  await expect(page.getByLabel('Generated prompt')).not.toHaveValue('');
+  await expect(page.getByLabel('Generated prompt')).toHaveValue(/self-contained explanation[\s\S]*two separate PDF files/);
+  await expect(page.getByRole('link', {name:'GitHub profile'})).toHaveAttribute('href','https://github.com/cmlowerence');
   await checkLayout(page);
 });
 
@@ -121,10 +130,12 @@ test('private import, keyboard answers, offline resume and review', async ({page
   await submit.click();
   await confirmation.getByRole('button', {name:'Submit exam', exact:true}).click();
   await expect(page.locator('.results-stats')).toContainText('2 / 5');
+  await page.getByRole('tab', {name:'Answer review'}).click();
   await page.getByLabel('Filter answers').selectOption('flagged');
   await expect(page.locator('.review-card:visible')).toHaveCount(1);
   await checkLayout(page);
   await checkAccessibility(page);
+  await page.getByRole('tab', {name:'Performance'}).click();
   await page.getByRole('button', {name:'Retry mistakes'}).click();
   await expect(page.locator('#answered-count')).toContainText('0 of 3 answered');
 });
@@ -154,9 +165,14 @@ test('publish a draft, filter the public card and start the published exam', asy
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill(portal.password);
   await page.getByRole('button', {name:'Sign in'}).click();
+  const tabs = page.getByRole('tablist', {name:'Administration workspace'});
+  await tabs.getByRole('tab', {name:'Examinations'}).focus();
+  await page.keyboard.press('End');
+  await expect(tabs.getByRole('tab', {name:'Categories'})).toBeFocused();
   await page.getByLabel('Category name').fill('General studies');
   await page.getByRole('button', {name:'Save category'}).click();
   await expect(page.locator('#categories')).toContainText('General studies');
+  await tabs.getByRole('tab', {name:'Exam editor'}).click();
   const publish = page.getByRole('button', {name:'Publish exam', exact:true});
   const feedback = page.getByRole('alert');
   const json = page.getByLabel('Examination JSON');
@@ -178,7 +194,12 @@ test('publish a draft, filter the public card and start the published exam', asy
   await expect(feedback).toBeInViewport();
   await expect(category).toHaveAttribute('aria-invalid', 'true');
   await category.selectOption({label:'General studies'});
+  await page.getByLabel('Badge 1').fill('Featured');
+  await page.getByLabel('Badge 2').fill('Bilingual');
+  await page.getByLabel('Display order').fill('-7');
   await page.getByRole('button', {name:'Save draft'}).click();
+  await expect(page.getByRole('heading', {name:/Editing Sample/})).toBeVisible();
+  await tabs.getByRole('tab', {name:'Examinations'}).click();
   await expect(page.locator('#exams')).toContainText('DRAFT');
   await checkLayout(page);
   await checkAccessibility(page);
@@ -189,12 +210,47 @@ test('publish a draft, filter the public card and start the published exam', asy
   await page.getByRole('button', {name:'Publish', exact:true}).click();
   await confirmation.getByRole('button', {name:'Publish exam', exact:true}).click();
   await expect(page.locator('#exams')).toContainText('PUBLISHED');
+  const before = await (await page.request.get(portal.url + '/api/catalogue')).json();
+  await page.getByRole('button', {name:'Edit JSON'}).click();
+  await expect(page.getByLabel('Badge 1')).toHaveValue('Featured');
+  await page.getByLabel('Badge 1').fill('Recommended');
+  await page.getByRole('button', {name:'Save card details'}).click();
+  await expect.poll(async () => {
+    const published = await (await page.request.get(portal.url + '/api/catalogue')).json();
+    return published.exams[0].badges;
+  }).toEqual(['Recommended','Bilingual']);
+  const after = await (await page.request.get(portal.url + '/api/catalogue')).json();
+  expect(after.exams[0].revision).toBe(before.exams[0].revision);
+  const additionalExam = await page.request.post(portal.url + '/api/admin', {
+    headers:{Origin:portal.url,'X-PE-Request':'1'},
+    data:{action:'saveExam',catalogueRevision:after.revision,categoryId:after.exams[0].categoryId,
+      type:'mock_test',status:'published',displayOrder:0,exam:{
+        ...JSON.parse(await json.inputValue()), id:'additional-mock', title:'Additional mock'
+      }}
+  });
+  expect(additionalExam.ok()).toBe(true);
   await page.getByRole('button', {name:'Sign out'}).click();
   await expect(page.getByRole('button', {name:'Sign in'})).toBeVisible();
+  await page.route('**/api/catalogue', async route => {
+    const response = await route.fetch();
+    const catalogue = await response.json();
+    // Catalogue entries published before this release have no marking summary.
+    delete catalogue.exams.find(exam => exam.id === after.exams[0].id).marking;
+    await route.fulfill({response, json:catalogue});
+  }, {times:1});
   await page.getByRole('link', {name:'Public site'}).click();
-  const card = page.getByRole('article');
+  const card = page.getByRole('article', {name:/Sample examination/});
   await expect(card).toContainText('5 questions');
   await expect(card).toContainText('10 min');
+  await expect(card.locator('.card-badges')).toHaveText('RecommendedBilingual');
+  await card.scrollIntoViewIfNeeded();
+  await expect(card.locator('.card-marking')).toContainText('Correct +1');
+  await expect(card.locator('.card-marking')).toContainText('Wrong -0.25');
+  const list = page.getByRole('article');
+  await expect(list.first()).toHaveAccessibleName(/Sample examination/);
+  await page.getByLabel('Sort by').selectOption('title');
+  await expect(list.first()).toHaveAccessibleName('Additional mock');
+  await page.getByLabel('Sort by').selectOption('preferred');
   await page.getByRole('button', {name:'General studies'}).click();
   await expect(page.getByRole('button', {name:'General studies'})).toHaveAttribute('aria-pressed','true');
   await page.getByLabel('Search exams').fill('general');
@@ -211,8 +267,55 @@ test('publish a draft, filter the public card and start the published exam', asy
   await card.getByRole('button', {name:'Start exam'}).click();
   await expect(feedback).toContainText('This examination is no longer available.');
   await expect(feedback).toBeInViewport();
-  await expect(page.locator('.catalogue-count')).toHaveText('1 exam');
+  await expect(page.locator('.catalogue-count')).toHaveText('2 exams');
   await page.getByRole('button', {name:'Dismiss notification'}).click();
   await card.getByRole('button', {name:'Start exam'}).click();
   await expect(page.locator('#answered-count')).toContainText('0 of 5 answered');
+});
+
+test('language choices, sticky time and question timing survive navigation', async ({page, portal}) => {
+  await page.clock.install();
+  await page.goto(portal.url);
+  await page.getByRole('button', {name:'Load sample exam'}).click();
+  const json = page.getByLabel('Examination JSON');
+  const exam = JSON.parse(await json.inputValue());
+  exam.questions[0].passage = 'Context for the original question. '.repeat(110);
+  exam.questions[0].translations.hi.passage = 'मूल प्रश्न का संदर्भ। '.repeat(150);
+  const q2 = exam.questions[1];
+  delete q2.translations;
+  q2.language = 'en';
+  q2.languageLocked = true;
+  q2.question = 'Language-subject wording stays in English.';
+  await json.fill(JSON.stringify(exam));
+  await page.getByRole('button', {name:'Import examination'}).click();
+  await page.getByRole('button', {name:'Start new attempt'}).click();
+  const language = page.getByLabel('Question language');
+  await language.selectOption('hi');
+  await expect(page.locator('.question-text')).toHaveAttribute('lang','hi');
+  const translated = page.getByRole('radio', {name:/25 जनवरी 1971/});
+  await translated.check();
+  await page.evaluate(() => window.scrollTo(0,900));
+  await expect(page.getByRole('timer')).toBeInViewport({ratio:1});
+  await page.clock.fastForward(4500);
+  await page.getByRole('button', {name:'Save & next'}).click();
+  await expect(page.locator('.question-text')).toHaveText(q2.question);
+  await expect(page.getByText('Language question · original wording')).toBeVisible();
+  await expect(language).toHaveValue('hi');
+  await page.clock.fastForward(2400);
+  await page.getByRole('button', {name:'Previous'}).click();
+  await language.selectOption('en');
+  await expect(page.getByRole('radio', {name:/25 January 1971/})).toBeChecked();
+  await page.getByRole('button', {name:'Save & exit'}).click();
+  await page.clock.fastForward(14000);
+  await page.getByRole('button', {name:'Resume exam'}).click();
+  await page.getByRole('button', {name:'Submit examination', exact:true}).click();
+  await page.getByRole('dialog').getByRole('button', {name:'Submit exam', exact:true}).click();
+  await page.getByRole('tab', {name:'Question timing'}).click();
+  const timing = page.getByRole('table').getByRole('row');
+  await expect(timing.nth(1).getByRole('cell', {name:'correct', exact:true})).toBeVisible();
+  await expect(timing.nth(1).getByRole('cell').last()).toHaveText(/[4-9] sec/);
+  await expect(timing.nth(2).getByRole('cell').last()).toHaveText(/[2-5] sec/);
+  await expect(timing.nth(3)).toContainText('—');
+  await checkLayout(page);
+  await checkAccessibility(page);
 });
