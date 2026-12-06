@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blobStore } from '../lib/storage.js';
+import { blobStore } from '../lib/storage/blob.js';
 class Conflict extends Error {}
 function fake({ mismatch = false, beforeRetry, duringRetry, rejectRetry = false, empty = false } = {}) {
   let data = empty ? null : { revision: 1, categories: [], exams: [] }, etag = '"one"', writes = 0, heads = 0;

@@ -1,0 +1,88 @@
+import {STORAGE} from '../domain/backup.js';
+import {downloadJSON} from '../browser/files.js';
+import {mountTabs} from '../browser/components/tabs.js';
+import {notify} from '../browser/components/feedback.js';
+import {createCatalogue} from './catalogue.js';
+import {mountCategories} from './categories.js';
+import {mountEditor} from './editor.js';
+import {mountExamList} from './exams.js';
+import {mountSession} from './session.js';
+import {categoryPanel, editorPanel, examListPanel} from './views/panels.js';
+import {actionButton, renderStats} from './views/workspace.js';
+
+const byId = id => document.getElementById(id);
+const panels = byId('admin-panels');
+panels.innerHTML = categoryPanel() + editorPanel() + examListPanel();
+const workspace = byId('workspace');
+const selectTab = mountTabs(byId('admin-tabs'));
+let busy = false;
+
+const catalogue = createCatalogue(() => {
+  categories.render();
+  editor.fillCategories();
+  renderExams();
+  renderStats(byId('admin-stats'), catalogue.state.exams);
+});
+
+async function run(work, {source, title} = {}) {
+  if (busy) return;
+  busy = true;
+  source?.setAttribute('aria-busy', 'true');
+  try { await work(); }
+  catch (error) {
+    if (error.status === 401 && !workspace.hidden) session.signOut();
+    notify(error.message, {error:true, title});
+  } finally {
+    source?.removeAttribute('aria-busy');
+    busy = false;
+  }
+}
+
+function onClick(id, work, title) {
+  const source = byId(id);
+  source.addEventListener('click', () => run(work, {source, title}));
+}
+
+function action(label, work, className) {
+  return actionButton(label, event => run(work, {source:event.currentTarget}), className);
+}
+
+async function save(body) {
+  const result = await catalogue.mutate(body);
+  notify('Changes saved.');
+  return result;
+}
+
+const editor = mountEditor({root:panels, catalogue, save, onClick, run, selectTab});
+const categories = mountCategories({
+  form:byId('category-form'), list:byId('categories'), resetButton:byId('cancel-category'), catalogue, run, action, save
+});
+const renderExams = mountExamList({
+  list:byId('exams'), search:byId('exam-search'), status:byId('status-filter'), catalogue, editor, action, save
+});
+const session = mountSession({
+  form:byId('login'), workspace, panel:byId('login-panel'), logout:byId('logout'), status:byId('session-status'),
+  run, refresh:catalogue.refresh,
+  resetWorkspace() {
+    selectTab('tab-exams');
+    catalogue.clear();
+    editor.reset();
+    categories.reset();
+    renderExams();
+  }
+});
+
+onClick('refresh', async () => {
+  await catalogue.refresh();
+  notify('Catalogue refreshed.');
+});
+onClick('backup', async () => {
+  downloadJSON('personal-exam-catalogue-backup.json', await catalogue.backup());
+  notify('Catalogue and examination JSON backup exported.');
+});
+
+try {
+  document.documentElement.dataset.theme = JSON.parse(localStorage.getItem(STORAGE) || '{}').theme === 'dark' ? 'dark' : 'light';
+} catch {}
+
+session.restore();

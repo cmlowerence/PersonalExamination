@@ -1,0 +1,21 @@
+.print-paper {
+  position: fixed;
+  inset-inline-start: -200vw;
+  top: 0;
+  width: 180mm;
+  background: #fff;
+  color: #18213d;
+  font: 11pt/1.5 var(--sans);
+}
+.print-paper h1 { font-size: 24pt; }
+.print-paper h2 { font-size: 12pt; letter-spacing: normal; }
+.paper-heading { border-bottom: 1px solid #c9cede; margin-bottom: 8mm; }
+.paper-question { break-inside: avoid-page; margin-bottom: 6mm; }
+.paper-question p, .paper-question li { white-space: pre-wrap; }
+.paper-section { margin-bottom: 2px; color: #404b64; font-weight: 750; }
+@media print {
+  @page { margin: 15mm; }
+  body.printing-paper { min-height: auto; background: white; }
+  .printing-paper > :not(.print-paper) { display: none !important; }
+  .printing-paper .print-paper { position: static; width: auto; }
+}

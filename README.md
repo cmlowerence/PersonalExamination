@@ -1,4 +1,4 @@
-# Personal Exam v1.2.0
+# Personal Exam v1.2.1
 
 A free-to-browse examination portal and private exam player. One admin publishes JSON feeders, and visitors can practice without an account. Attempt data stays in the visitor's browser. This release accepts existing v1.0 exam JSON and local backups.
 
@@ -12,13 +12,20 @@ The Question timing results tab shows recorded time for each question and adds t
 
 Use Question paper PDF or Answer key PDF from exam details or answer review, then select Save as PDF in the browser print dialog. From answer review the PDFs use the question and option order of that attempt. The AI prompt generator also offers an option to request two separate PDFs from the AI tool.
 
-## Upgrade the existing repository safely
+## Source layout
 
-1. Export a V1 local-data backup (Settings → Export backup) and keep it separately. Preview deployments use a different origin and will not see production browser storage.
-2. In your existing PersonalExamination repository, run `git status` and commit/stash your own changes before switching branches. Run `git switch main`, `git pull --ff-only`, `git switch -c v2` (if v2 already exists, use `git switch v2`).
-3. Extract **PersonalExam-v2-upgrade.zip** and copy the contents of `PersonalExam-v2-upgrade/` into the repository root, allowing overwrite of the named files. Do NOT replace the `.git` directory. Do not copy any local `.env` into Git.
-4. Run `npm test`, `npm run build` and `npm start` with Node 22 LTS. No dependency installation is necessary for local mock mode or these tests. Run `npm install` before committing to generate `package-lock.json` on your machine (the registry was not reachable in the build environment). Commit the lockfile too.
-5. `git add .`, `git commit -m "Add public examination catalogue and admin portal"`, `git push -u origin v2`. Use the Vercel Preview deployment; don't merge until it passes the cloud checks below.
+| Path | What to edit there |
+| --- | --- |
+| `src/domain/` | Exam JSON validation, language switching, scoring, attempt timing, backups and prompt generation. The browser and API share these rules. |
+| `src/public/` | Visitor routes, local storage, catalogue, quiz, imports, results and PDF workflows. Page markup is in `src/public/views/`. |
+| `src/admin/` | Admin session, catalogue requests, exam and category editors. Form and preview markup is in `src/admin/views/`. |
+| `src/browser/components/` | Reusable cards, tabs, feedback, language controls and HTML helpers. |
+| `src/styles/` and `assets/` | Stylesheets grouped by feature, fonts and MathJax. The admin page has its own additional stylesheet. |
+| `api/` and `lib/` | Vercel endpoint entry points, request handling, authentication, catalogue rules and storage adapters. |
+| `scripts/frontend.mjs` | The asset list shared by the local server and static build. The public assets in this list define the offline cache. |
+| `tests/` | Node tests and Playwright workflows. |
+
+Use `npm run build` to produce `dist/` for static hosting. The build generates `sw.js` from `scripts/service-worker.js`. Run `npm start` to test the public and admin pages together with a local API.
 
 ## Local development (no cloud account required)
 
@@ -35,7 +42,7 @@ Use `npm test` for the engine and portal tests and `npm run build` for the stati
 
 - Vercel → project → Storage → Create Database/Store → Blob → **Private** access. Connect the store to the project; enable Preview and Production environments, and use the generated `BLOB_READ_WRITE_TOKEN` (or the connected OIDC store configuration). Do not paste it into code. A public Blob store is not compatible with this build.
 - Run `npm run credentials` on your computer. It prints a generated strong login password, its scrypt hash, and a random session secret. Keep the password in a password manager. In Vercel → Settings → Environment Variables add `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, and `SESSION_SECRET` (Preview and Production as appropriate). **Do not** add `ADMIN_PASSWORD` to Vercel; that is the password you enter in the login form. Do not share credentials or commit them. Separate preview/production credentials are recommended. If changing the hash or session secret, existing sessions become invalid.
-- V2 `vercel.json`: Framework Preset Other; Install `npm install`; Build `npm run build`; Output Directory `dist`; Root directory repo root; Node 22.x. Remove any old overrides in Settings that conflict with these values. The build copies only public frontend assets; functions are in root `api/` and backend code in `lib/`. Keep frontend output directory `dist`, not `.`.
+- Use framework preset Other in `vercel.json`. Install `npm install`; Build `npm run build`; Output Directory `dist`; Root directory repo root; Node 22.x. Remove any old overrides in Settings that conflict with these values. The build copies only public frontend assets; functions are in root `api/` and backend code in `lib/`. Keep frontend output directory `dist`, not `.`.
 - Configure **Firewall → Configure → New Rule**: request path equals `/api/login`, rate limit by IP, fixed window 60 seconds, maximum 5 requests, action 429. Review and publish the rule. The in-code limiter is only a warm-instance secondary throttle; configure the Vercel rule before public use. Review Vercel usage limits and plan eligibility (Hobby is non-commercial). See https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting.
 - Redeploy the preview after saving environment variables and settings. `VERCEL_ENV=production` writes to `production/`; other Vercel deployments use `preview/` in the private store. Preview content is deliberately separate from production (even when both environments share the same Blob store). Create/publish production categories and exams separately after release.
 
@@ -53,14 +60,13 @@ Create a category (optionally a subcategory) → New exam → paste JSON or choo
 
 ## Design and limitations
 
-- The existing exam engine and schema are unchanged. Old V1 data remains on the same origin; preview origins have independent LocalStorage. LocalStorage quota still limits saved visitor exams. Export visitor backups periodically.
+- The v1.0 feeder schema and local storage key remain compatible. Existing exam data stays on the same origin. Preview origins have independent LocalStorage. LocalStorage quota still limits saved visitor exams. Export visitor backups periodically.
 - All Blob data is private. Server APIs expose only published metadata/content; they check publication status before returning JSON. Client-side grading necessarily exposes answer keys to visitors who inspect downloaded JSON. Not for official proctored exams.
 - Each catalogue edit uses optimistic concurrency and private Blob ETag conditional writes. Each exam revision is immutable. Removing an exam hides it from the catalogue and public API; its old physical Blob revisions remain for recovery and can consume storage. Manually clean unreferenced revisions in the Vercel Storage dashboard after backing up; do not delete active paths. A conflicting upload may leave an orphaned revision. Previously saved public copies cannot be remotely revoked.
 - Admin login uses scrypt, signed eight-hour HttpOnly SameSite=Strict Secure cookies (except localhost), origin and custom-header checks, server-side admin authorization, and a warm-instance throttle. Logout clears the browser cookie; a stolen token remains valid until expiry or credential/secret rotation. Vercel WAF is needed for cross-instance throttling.
 - One administrator, no analytics/visitor authentication, no user accounts or AI API. Public content downloads only on demand; no per-question API requests. Catalogue and exam requests are uncached at HTTP level for fresh publication state; they count toward Blob and Function usage. Hobby is intended for personal non-commercial usage and free only within included limits.
 - Server request limit 3.5 MB (Vercel's function payload cap is larger). Browser private JSON importer retains its V1 size limit. Text-only quiz feeders are supported, math rendering is preserved.
 - Admin preview uses plain text for JSON content (no untrusted HTML). Math renders in the actual examination player. Admin edit is a JSON editor, not a separate visual per-question form.
-- `npm test` passed 21 tests in the creation environment, including V1 engine, local HTTP authorization/publication/validation, credential session checks and simulated optimistic concurrency. `npm run build` and JS syntax checks passed. Real Blob SDK installation and live deployment could not be tested due to unavailable npm DNS and no cloud credentials. Browser automation was blocked by managed Chromium policy. Complete the Preview checks before production.
 
 ## Useful commands
 

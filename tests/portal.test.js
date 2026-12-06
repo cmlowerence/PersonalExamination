@@ -1,4 +1,11 @@
-import test from 'node:test';import assert from 'node:assert/strict';import http from 'node:http';import {readFileSync} from 'node:fs';import {createPortal} from '../lib/portal.js';import {memoryStore} from '../lib/storage.js';import {hashPassword,makeSession,authorized,sessionCookie,makeLimiter} from '../lib/auth.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {readFileSync} from 'node:fs';
+import {createPortal} from '../lib/portal.js';
+import {memoryStore} from '../lib/storage/memory.js';
+import {hashPassword, makeSession, authorized, sessionCookie} from '../lib/auth.js';
+import {makeLimiter} from '../lib/rate-limit.js';
 const env={ADMIN_USERNAME:'admin',ADMIN_PASSWORD_HASH:hashPassword('test-only-password'),SESSION_SECRET:'a'.repeat(64)};
 const sample=JSON.parse(readFileSync(new URL('../examples/sample-exam.json',import.meta.url),'utf8'));
 test('session signature, expiration, credential rotation and cookie settings',()=>{const t=makeSession(env,100000),req={headers:{cookie:'pe_admin='+t}};assert.equal(authorized(req,env,100000),true);assert.equal(authorized(req,env,100000+8*3600000),false);assert.equal(authorized(req,{...env,SESSION_SECRET:'b'.repeat(64)},100000),false);assert.equal(authorized({headers:{cookie:'pe_admin='+t+'x'}},env,100000),false);assert.match(sessionCookie(t),/HttpOnly; SameSite=Strict; Secure/);});

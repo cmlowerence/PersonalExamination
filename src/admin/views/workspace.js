@@ -1,0 +1,47 @@
+import {element} from '../../browser/dom.js';
+import {statCards} from '../../browser/components/stats.js';
+
+export function actionButton(label, onClick, className = 'secondary') {
+  const button = element('button', label, className);
+  button.type = 'button';
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function actions(buttons) {
+  const group = element('div', undefined, 'actions');
+  group.append(...buttons);
+  return group;
+}
+
+export function categoryRow(category, label, buttons) {
+  const row = element('div', undefined, 'admin-row');
+  row.append(element('strong',label), element('p',`Order: ${category.order}`,'muted'), actions(buttons));
+  return row;
+}
+
+export function examRow(exam, label, buttons) {
+  const row = element('article', undefined, 'admin-row');
+  row.dataset.examId = exam.id;
+  const details = element('p', undefined, 'admin-row-details');
+  details.append(element('span', exam.status.toUpperCase(), 'exam-type'), element('span', `${exam.questionCount} questions · ${label}`));
+  for (const badge of exam.badges) details.append(element('span', badge, 'exam-badge'));
+  details.append(element('span', 'Order ' + exam.displayOrder));
+  row.append(element('h3',exam.title), details, actions(buttons));
+  return row;
+}
+
+export function renderStats(root, exams) {
+  const published = exams.filter(exam => exam.status === 'published').length;
+  root.innerHTML = statCards([
+    {label:'Total exams',value:exams.length},
+    {label:'Published',value:published},
+    {label:'Drafts',value:exams.length - published}
+  ]);
+}
+
+export function replaceOptions(select, options) {
+  const value = select.value;
+  select.replaceChildren(...options);
+  if (options.some(option => option.value === value)) select.value = value;
+}
