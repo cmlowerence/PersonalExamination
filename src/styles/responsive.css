@@ -1,0 +1,49 @@
+@media (max-width: 880px) {
+  .top { flex-wrap: wrap; gap: 8px; }
+  #menu-toggle { display: inline-flex; }
+  #menu-toggle::before { content: ""; width: 14px; height: 8px; border-block: 2px solid currentColor; }
+  #menu-toggle[aria-expanded=false] + nav { display: none; }
+  #nav { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 10px; gap: 5px; }
+}
+@media (max-width: 830px) {
+  .prompt-layout { grid-template-columns: minmax(0, 1fr); }
+  .exam-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 620px) {
+  .intro-copy { max-width: 100%; }
+  .intro h1 { font-size: clamp(2.5rem, 8vw, 3.5rem); }
+  .hero-art { display: none; }
+  .catalogue-tools, .form-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .quiz-topbar { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; padding: 8px 12px; }
+  .quiz-title { grid-column: 1 / -1; }
+  .quiz-topbar .timer { justify-self: start; }
+  .quiz-topbar .timer small { font-size: .62rem; }
+  .catalogue-filters, .exam-card { padding: 16px; }
+  .category { min-height: 44px; }
+  .section-head input[type=search] { max-width: 100%; }
+  .stats { gap: 8px; }
+  .stats .panel { padding: 12px; }
+  .stats span, .stats small { font-size: .8rem; }
+  .exam-card .actions > .primary { flex-grow: 1; }
+  .exam-controls button { flex-grow: 1; }
+}
+@media (max-width: 420px) {
+  #nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .intro-copy { padding: 28px 20px; }
+  .site-footer { display: block; padding-block: 12px; }
+  .tab-strip [role=tab] { padding-inline: 9px; }
+  .stats:not(.compact) { grid-template-columns: 1fr; margin-bottom: 14px; }
+  .stats:not(.compact) .panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; margin-bottom: 0; gap: 0 8px; }
+  .stats:not(.compact) small { grid-column: 1 / -1; }
+  .confirmation .actions > button { flex: 1 1 auto; }
+}
+html[data-view=exam] *, html[data-view=exam] *::before, html[data-view=exam] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  .exam-card:hover { transform: none; }
+}
+
+html[data-view=exam] .feedback[data-kind=error] { top: auto; bottom: max(16px, env(safe-area-inset-bottom)); }

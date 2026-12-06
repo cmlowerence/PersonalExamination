@@ -1,8 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createAttempt, examLanguages, finish, freshDB, makePrompt, markingRanges, questionText, recordQuestionTime, score, validateDB, validateExam} from '../src/engine.js';
-import {printHTML} from '../src/print.js';
+import {createAttempt} from '../src/domain/attempts.js';
+import {examLanguages, questionText} from '../src/domain/translations.js';
+import {finish, recordQuestionTime} from '../src/domain/timing.js';
+import {freshDB, validateDB} from '../src/domain/backup.js';
+import {makePrompt} from '../src/domain/prompt.js';
+import {markingRanges, score} from '../src/domain/scoring.js';
+import {validateExam} from '../src/domain/exams.js';
+import {printHTML} from '../src/public/views/print.js';
 
 const sample = () => JSON.parse(readFileSync(new URL('../examples/sample-exam.json', import.meta.url), 'utf8'));
 

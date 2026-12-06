@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isPublicSnapshot,recentExams} from '../src/catalogue.js';
+import {isPublicSnapshot,recentExams} from '../src/domain/catalogue.js';
 const id='a'.repeat(32), rev='b'.repeat(32), next='c'.repeat(32);
 const personal={id:'my-exam'}, saved={id:`public-${id}-${rev}`}, edited={id:`public-${id}-${next}`};
 const published={id,revision:rev,status:'published'};

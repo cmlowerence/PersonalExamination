@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Personal Exam · Administration</title>
   <link rel="icon" href="../icon.svg">
-  <link rel="stylesheet" href="../src/style.css?v=1.2.0">
-  <link rel="stylesheet" href="admin.css?v=1.2.0">
-  <script type="module" src="admin.js?v=1.2.0"></script>
+  <link rel="stylesheet" href="../src/styles/site.css">
+  <link rel="stylesheet" href="../src/admin/admin.css">
+  <script type="module" src="../src/admin/app.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#admin-main">Skip to content</a>
@@ -45,66 +45,7 @@
         <button type="button" role="tab" id="tab-editor" aria-controls="view-editor" aria-selected="false" tabindex="-1">Exam editor</button>
         <button type="button" role="tab" id="tab-categories" aria-controls="view-categories" aria-selected="false" tabindex="-1">Categories</button>
       </div>
-      <section class="panel admin-pane" id="view-categories" role="tabpanel" aria-labelledby="tab-categories" tabindex="0" hidden>
-        <h2>Categories</h2>
-        <form id="category-form" novalidate>
-          <label>Category name<input name="name" maxlength="100" required></label>
-          <label>Parent category<select name="parentId"></select></label>
-          <label>Sort order<input name="order" type="number" value="0" min="-10000" max="10000" required></label>
-          <div class="actions">
-            <button class="primary" type="submit">Save category</button>
-            <button class="secondary" id="cancel-category" type="button">New category</button>
-          </div>
-        </form>
-        <div id="categories" class="admin-list"></div>
-      </section>
-      <section class="panel admin-pane" id="view-editor" role="tabpanel" aria-labelledby="tab-editor" tabindex="0" hidden>
-        <h2 id="editor-title">New examination</h2>
-        <form id="exam-form">
-          <div class="form-grid">
-            <label>Category<select name="categoryId" required></select></label>
-            <label>Test type<select name="type">
-              <option value="mock_test">Full-length mock</option>
-              <option value="sectional_test">Sectional test</option>
-              <option value="topic_test">Topic-wise test</option>
-              <option value="previous_paper">Previous-year paper</option>
-              <option value="quiz">Practice quiz</option>
-            </select></label>
-          </div>
-          <fieldset class="card-settings">
-            <legend>Public card</legend>
-            <div class="form-grid">
-              <label>Badge 1<input name="badgeOne" maxlength="28"></label>
-              <label>Badge 2<input name="badgeTwo" maxlength="28"></label>
-              <label>Display order<input name="displayOrder" type="number" min="-10000" max="10000" value="0" required aria-describedby="order-description"></label>
-            </div>
-            <p id="order-description" class="muted">Lower numbers appear first in Recommended order. Marking labels are calculated from the exam JSON.</p>
-            <button id="save-card" class="secondary" type="button" hidden>Save card details</button>
-          </fieldset>
-          <label>Upload JSON file<input id="exam-file" type="file" accept=".json,.txt,application/json"></label>
-          <label>Examination JSON<textarea id="exam-json" rows="14" class="code" required spellcheck="false"></textarea></label>
-          <p id="exam-error" class="error" hidden></p>
-          <div class="actions">
-            <button id="preview" class="secondary" type="button">Validate &amp; preview</button>
-            <button id="save-draft" class="secondary" type="button">Save draft</button>
-            <button id="publish" class="primary" type="button">Publish exam</button>
-          </div>
-          <p class="muted">Saving an edited exam creates a new revision. Saving it as a draft removes it from public listings. Maximum request size is 3.5 MB.</p>
-        </form>
-        <div id="preview-output"></div>
-      </section>
-      <section class="panel admin-pane" id="view-exams" role="tabpanel" aria-labelledby="tab-exams" tabindex="0">
-        <h2>All examinations</h2>
-        <div class="catalogue-tools">
-          <input id="exam-search" type="search" placeholder="Search exams" aria-label="Search exams">
-          <select id="status-filter" aria-label="Publication status">
-            <option value="">All statuses</option>
-            <option value="published">Published</option>
-            <option value="draft">Drafts</option>
-          </select>
-        </div>
-        <div id="exams" class="admin-list"></div>
-      </section>
+      <div id="admin-panels"></div>
     </section>
   </main>
   <footer class="site-footer"><span>Personal Exam</span><div class="footer-links"><a href="https://github.com/cmlowerence">GitHub profile</a><a href="https://github.com/cmlowerence?tab=repositories">Repositories</a></div></footer>

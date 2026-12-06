@@ -1,4 +1,12 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {parseJSON,validateExam,createAttempt,score,grade,finish,expire,freshDB,validateDB,makePrompt,validResponse} from '../src/engine.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {parseJSON, validateExam} from '../src/domain/exams.js';
+import {createAttempt} from '../src/domain/attempts.js';
+import {score, grade, validResponse} from '../src/domain/scoring.js';
+import {finish, expire} from '../src/domain/timing.js';
+import {freshDB, validateDB} from '../src/domain/backup.js';
+import {makePrompt} from '../src/domain/prompt.js';
 const sample=JSON.parse(fs.readFileSync(new URL('../examples/sample-exam.json',import.meta.url)));const exam=()=>validateExam(sample);
 test('valid sample and fenced JSON',()=>assert.deepEqual(validateExam(parseJSON('```json\n'+JSON.stringify(sample)+'\n```')),sample));
 test('duplicate question ID rejected',()=>{const e=exam();e.questions.push(e.questions[0]);assert.throws(()=>validateExam(e),/unique/)});

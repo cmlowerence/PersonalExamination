@@ -1,0 +1,44 @@
+export function mountNavigation(main, location, canCloseMenu) {
+  const nav = document.getElementById('nav');
+  const toggle = document.getElementById('menu-toggle');
+  let rendered;
+  const close = () => toggle.setAttribute('aria-expanded','false');
+
+  toggle.addEventListener('click', () => {
+    toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded') !== 'true'));
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && canCloseMenu() && toggle.getAttribute('aria-expanded') === 'true') {
+      close();
+      toggle.focus();
+    }
+  });
+  nav.addEventListener('click', event => {
+    if (event.target.closest('a')?.hash === '#' + location().page) {
+      close();
+      main.focus();
+    }
+  });
+  document.getElementById('skip').addEventListener('click', event => {
+    event.preventDefault();
+    main.focus();
+  });
+
+  return {
+    render(page) {
+      const parent = ['exam','detail','results'].includes(page) ? 'library' : page;
+      const links = [['home','Explore'],['dashboard','My dashboard'],['library','My tests'],
+        ['import','Import'],['prompt','AI prompt'],['settings','Settings']]
+        .map(([route,label]) => `<a class="navlink" href="#${route}" ${parent === route ? `aria-current="${page === route ? 'page' : 'location'}"` : ''}>${label}</a>`).join('');
+      if (rendered !== links) {
+        nav.innerHTML = links;
+        rendered = links;
+      }
+    },
+    focusPage() {
+      close();
+      main.focus({preventScroll:true});
+      window.scrollTo(0,0);
+    }
+  };
+}

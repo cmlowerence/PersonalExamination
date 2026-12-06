@@ -1,0 +1,15 @@
+.tab-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px;
+  margin-block: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--glass);
+}
+.tab-strip [role=tab] { background: transparent; border-color: transparent; color: var(--muted); }
+.tab-strip [role=tab][aria-selected=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.tab-strip [role=tab]:hover:not([aria-selected=true]) { background: var(--soft); color: var(--accent); }
+.tab-strip [role=tab]:focus-visible { outline-offset: 1px; }

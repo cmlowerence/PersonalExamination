@@ -1,0 +1,69 @@
+import {api, fetchExam} from '../browser/api.js';
+import {isPublicSnapshot, recentExams} from '../domain/catalogue.js';
+import {validateExam} from '../domain/exams.js';
+import {libraryCards, recentCards} from './views/library.js';
+
+export function mountLibrary(root, store, begin) {
+  const find = selector => root.querySelector(selector);
+  let request;
+
+  function filter(value) {
+    const term = value.toLowerCase().trim();
+    const {data} = store;
+    const exams = data.exams.filter(e => (e.title + ' ' + (e.description || '')).toLowerCase().includes(term));
+    find('#library-count').textContent = exams.length + (exams.length === 1 ? ' exam' : ' exams');
+    find('#exam-list').innerHTML = libraryCards(data,exams);
+  }
+
+  root.addEventListener('input', ({target}) => {
+    if (target.id === 'search') filter(target.value);
+  });
+
+  async function refreshRecent() {
+    const cards = find('#recent-exams'), status = find('#recent-status');
+    if (!cards || !status) return;
+    const id = request = Symbol();
+    const current = () => cards.isConnected && request === id;
+    cards.innerHTML = recentCards(store.data, recentExams(store.data.exams));
+    if (!store.data.exams.some(isPublicSnapshot)) {
+      status.textContent = 'Your recent personal exams.';
+      return;
+    }
+    status.textContent = 'Checking publication status…';
+    try {
+      const catalogue = await api('catalogue');
+      if (!current()) return;
+      if (!Array.isArray(catalogue.exams)) throw Error('Invalid catalogue');
+      cards.innerHTML = recentCards(store.data, recentExams(store.data.exams,catalogue));
+      status.textContent = 'Showing personal exams and saved copies of currently published versions.';
+    } catch {
+      if (current()) status.textContent = 'Publication status unavailable. Downloaded public exams remain in My tests.';
+    }
+  }
+
+  async function startPublic(meta, isCurrent) {
+    const out = await fetchExam(meta.id, meta.revision);
+    if (!isCurrent()) return;
+    if (out.metadata?.id !== meta.id || out.metadata?.revision !== meta.revision) throw Error('Exam version changed. Refresh the catalogue.');
+    const id = `public-${meta.id}-${meta.revision}`;
+    const exam = validateExam({...out.exam, id});
+    if (!store.exam(id)) store.update(db => db.exams.push(exam));
+    begin(id);
+  }
+
+  return {
+    refreshRecent,
+    startPublic,
+    refreshAfterTimeout() {
+      const search = find('#search');
+      if (search) filter(search.value);
+      const completed = find('#dashboard-completed');
+      if (completed) {
+        const count = store.data.attempts.filter(a => a.finishedAt !== null).length;
+        completed.textContent = count;
+        find('#dashboard-in-progress').textContent = store.data.attempts.length - count;
+        refreshRecent();
+      }
+    }
+  };
+}
