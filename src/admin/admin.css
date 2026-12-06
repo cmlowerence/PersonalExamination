@@ -58,6 +58,5 @@
 button[aria-busy=true] { cursor: wait; }
 
 @media (max-width: 420px) {
-  .admin-link, #logout { padding-inline: .75rem; }
   #exam-form .actions > button { flex-grow: 1; }
 }

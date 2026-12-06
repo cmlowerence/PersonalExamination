@@ -34,19 +34,12 @@ export function mountQuiz({root, store, practice, render, navigate, guard}) {
 
   function rerender(action) {
     render();
-    find(`[data-action=${action}]`)?.focus();
+    find(`[data-action=${action}]`)?.focus({preventScroll:true});
   }
 
   root.addEventListener('change', ({target}) => {
     if (target.name === 'answer') {
       guard(() => updateAnswer([...root.querySelectorAll('input[name=answer]:checked')].map(option => option.value)));
-    }
-    if (target.id === 'quiz-language') {
-      guard(() => {
-        if (!practice.setLanguage(target.value)) return;
-        render();
-        find('#quiz-language')?.focus({preventScroll:true});
-      });
     }
   });
   root.addEventListener('input', ({target}) => {
@@ -73,6 +66,7 @@ export function mountQuiz({root, store, practice, render, navigate, guard}) {
       jump: ({index}) => jump(Number(index)),
       prev: () => jump(practice.current().index - 1),
       next: () => jump(practice.current().index + 1),
+      language: ({language}) => { if (practice.setLanguage(language)) rerender('language'); },
       clear() { if (practice.answer(null)) rerender('clear'); },
       flag() { if (practice.flag()) rerender('flag'); },
       exit: () => navigate('detail',practice.current().examId),

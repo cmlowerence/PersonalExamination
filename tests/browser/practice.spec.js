@@ -83,7 +83,9 @@ test('catalogue, keyboard navigation and dark mode', async ({page, portal}) => {
   await page.getByLabel('Request a question paper PDF and a separate answer key PDF').check();
   await page.getByRole('button', {name:'Generate prompt'}).click();
   await expect(page.getByLabel('Generated prompt')).toHaveValue(/self-contained explanation[\s\S]*two separate PDF files/);
-  await expect(page.getByRole('link', {name:'GitHub profile'})).toHaveAttribute('href','https://github.com/cmlowerence');
+  const profile = page.getByRole('link', {name:'GitHub profile'});
+  await expect(profile).toHaveAttribute('href','https://github.com/cmlowerence');
+  await expect(profile.locator('.compact-label')).toHaveCSS('position', page.viewportSize().width <= 540 ? 'absolute' : 'static');
   await checkLayout(page);
 });
 
@@ -244,8 +246,15 @@ test('publish a draft, filter the public card and start the published exam', asy
   await expect(card).toContainText('10 min');
   await expect(card.locator('.card-badges')).toHaveText('RecommendedBilingual');
   await card.scrollIntoViewIfNeeded();
-  await expect(card.locator('.card-marking')).toContainText('Correct +1');
-  await expect(card.locator('.card-marking')).toContainText('Wrong -0.25');
+  const marking = card.locator('.card-marking');
+  await expect(marking).toContainText('Correct +1');
+  await expect(marking).toContainText('Wrong -0.25');
+  const titleBox = await card.getByRole('heading').boundingBox();
+  const markingBox = await marking.boundingBox();
+  expect(markingBox.y).toBeGreaterThan(titleBox.y + titleBox.height);
+  if (page.viewportSize().width === 320) {
+    await expect(marking.locator('.compact-label').first()).toHaveCSS('position','absolute');
+  }
   const list = page.getByRole('article');
   await expect(list.first()).toHaveAccessibleName(/Sample examination/);
   await page.getByLabel('Sort by').selectOption('title');
@@ -273,7 +282,7 @@ test('publish a draft, filter the public card and start the published exam', asy
   await expect(page.locator('#answered-count')).toContainText('0 of 5 answered');
 });
 
-test('language choices, sticky time and question timing survive navigation', async ({page, portal}) => {
+test('language toggle, sticky time and question timing survive navigation', async ({page, portal}) => {
   await page.clock.install();
   await page.goto(portal.url);
   await page.getByRole('button', {name:'Load sample exam'}).click();
@@ -289,21 +298,28 @@ test('language choices, sticky time and question timing survive navigation', asy
   await json.fill(JSON.stringify(exam));
   await page.getByRole('button', {name:'Import examination'}).click();
   await page.getByRole('button', {name:'Start new attempt'}).click();
-  const language = page.getByLabel('Question language');
-  await language.selectOption('hi');
+  const language = page.getByRole('button', {name:/question language/});
+  await expect(language).toHaveAccessibleName('EN, question language English. Switch to Hindi');
+  await language.focus();
+  await page.keyboard.press('Enter');
+  await expect(language).toBeFocused();
+  await expect(language).toHaveAccessibleName('HI, question language Hindi. Switch to English');
   await expect(page.locator('.question-text')).toHaveAttribute('lang','hi');
   const translated = page.getByRole('radio', {name:/25 जनवरी 1971/});
   await translated.check();
   await page.evaluate(() => window.scrollTo(0,900));
   await expect(page.getByRole('timer')).toBeInViewport({ratio:1});
+  await expect(language).toBeInViewport({ratio:1});
+  await checkLayout(page);
   await page.clock.fastForward(4500);
   await page.getByRole('button', {name:'Save & next'}).click();
   await expect(page.locator('.question-text')).toHaveText(q2.question);
   await expect(page.getByText('Language question · original wording')).toBeVisible();
-  await expect(language).toHaveValue('hi');
+  await expect(language).toHaveAccessibleName('HI, question language Hindi. Switch to English');
   await page.clock.fastForward(2400);
   await page.getByRole('button', {name:'Previous'}).click();
-  await language.selectOption('en');
+  await language.click();
+  await expect(language).toBeFocused();
   await expect(page.getByRole('radio', {name:/25 January 1971/})).toBeChecked();
   await page.getByRole('button', {name:'Save & exit'}).click();
   await page.clock.fastForward(14000);

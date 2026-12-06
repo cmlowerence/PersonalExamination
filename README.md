@@ -1,4 +1,4 @@
-# Personal Exam v1.2.1
+# Personal Exam v1.2.2
 
 A free-to-browse examination portal and private exam player. One admin publishes JSON feeders, and visitors can practice without an account. Attempt data stays in the visitor's browser. This release accepts existing v1.0 exam JSON and local backups.
 
