@@ -1,4 +1,5 @@
-import {btn, esc, heading} from '../../browser/components/html.js';
+import {btn, esc, heading} from './html.js';
+import {deductionField} from './deduction-field.js';
 import {makePrompt} from '../../domain/prompt.js';
 
 export function promptView(promptValues) {
@@ -11,9 +12,9 @@ export function promptView(promptValues) {
           <label>Question count<input name="count" type="number" min="1" max="1000" required value="${esc(value.count)}"></label>
           <label>Duration in minutes<input name="duration" type="number" min="0.01" max="1440" step="any" value="${esc(value.duration)}" aria-describedby="duration-hint"></label>
           <label>Correct marks<input name="correct" type="number" min="0.000001" max="100000" step="any" required value="${esc(value.correct)}"></label>
-          <label>Incorrect marks<input name="incorrect" type="number" min="-100000" max="0" step="any" required value="${esc(value.incorrect)}"></label>
+          ${deductionField('Incorrect marks','incorrect',value.incorrect ?? 0)}
         </div>
-        <p class="muted" id="duration-hint">Leave duration blank for an untimed exam. Enter zero for no deduction.</p>
+        <p class="muted" id="duration-hint">Leave duration blank for an untimed exam. Enter the deduction amount, or zero for no deduction.</p>
         <label>Test description<textarea name="extra" maxlength="550" rows="4" aria-describedby="brief-hint">${esc(value.extra)}</textarea></label>
         <p class="muted" id="brief-hint">In a few lines, include the test title, subjects, topic weightage and any essential syllabus or difficulty requirements.</p>
         <div class="form-grid">

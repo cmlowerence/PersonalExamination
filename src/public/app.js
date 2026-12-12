@@ -7,7 +7,7 @@ import {mountLibrary} from './library.js';
 import {openLocalStore} from './local-store.js';
 import {mountNavigation} from './navigation.js';
 import {createPractice} from './practice.js';
-import {mountPrompt} from './prompt.js';
+import {mountPrompt} from '../browser/components/prompt.js';
 import {mountQuiz} from './quiz.js';
 import {mountReviews} from './reviews.js';
 import {parseRoute, resolveRoute, routeHash} from './router.js';
@@ -53,7 +53,7 @@ const practice = createPractice({
   }
 });
 const library = mountLibrary(root,store,practice.begin);
-const quiz = mountQuiz({root,store,practice,render,navigate,guard});
+const quiz = mountQuiz({root,store,practice,render,navigate,guard,refreshPractice:library.refreshPractice});
 const reviews = mountReviews({root,store,render,navigate,math});
 const transfers = mountTransfer({root,store,navigate,render,guard,clearError:() => { message = ''; }});
 const prompt = mountPrompt(root,guard);
@@ -116,7 +116,7 @@ function navigate(page,id) {
 const actions = {
   nav: ({page}) => navigate(page),
   detail: ({exam}) => navigate('detail',exam),
-  ...quiz.actions, ...reviews.actions, ...transfers.actions, ...prompt.actions
+  ...quiz.actions, ...reviews.actions, ...transfers.actions
 };
 root.addEventListener('click', event => {
   if (event.target.closest('#browse-exams')) {
@@ -152,6 +152,7 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('storage', event => {
   if (event.key !== STORAGE && event.key !== null) return;
   practice.resetClock();
+  quiz.reset();
   cancelConfirmation();
   try {
     store.reload();

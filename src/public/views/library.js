@@ -1,7 +1,8 @@
 import {isPublicSnapshot, recentExams} from '../../domain/catalogue.js';
+import {attemptModeLabel, canPractice} from '../../domain/attempts.js';
 import {formatMarks as fmt, markingRanges, score} from '../../domain/scoring.js';
 import {btn, data, esc, heading} from '../../browser/components/html.js';
-import {examCardHTML} from '../../browser/components/exam-card.js';
+import {examCardHTML, practiceBadge} from '../../browser/components/exam-card.js';
 import {statCards} from '../../browser/components/stats.js';
 import {clock} from '../../browser/format.js';
 import {printButtons} from './print.js';
@@ -9,6 +10,8 @@ import {printButtons} from './print.js';
 function attemptsFor(db, exam) {
   return db.attempts.filter(a => a.examId === exam.id).sort((a,b) => b.startedAt - a.startedAt);
 }
+
+const startPractice = exam => canPractice(exam) ? btn('Start practice','start',data('exam',exam.id) + data('mode','practice')) : '';
 
 function examCard(db, e){
   const attempts = attemptsFor(db, e);
@@ -18,10 +21,12 @@ function examCard(db, e){
   const history = completed.length + (completed.length === 1 ? ' completed attempt' : ' completed attempts');
   return examCardHTML({
     label: isPublicSnapshot(e) ? 'Saved public exam' : 'Private exam',
-    context: ongoing ? 'In progress' : '', title: e.title, description: e.description,
+    context: ongoing ? `In progress · ${attemptModeLabel(ongoing)}` : '', title: e.title, description: e.description,
     questions: e.questions.length, duration: e.durationMinutes, marking: markingRanges(e),
+    practiceEnabled: canPractice(e),
     history: result ? `${history} · Last score ${fmt(result.score)}/${fmt(result.max)}` : '',
     actions: btn(ongoing?'Resume':'Start exam',ongoing?'resume':'start',data(ongoing?'attempt':'exam',ongoing?.id||e.id),'primary')
+      + (ongoing ? '' : startPractice(e))
       + btn('Details','detail',`${data('exam',e.id)} title="Details"`,'secondary','ⓘ')
   });
 }
@@ -64,7 +69,7 @@ export function libraryView(db) {
 function historyRow(exam, attempt) {
   const result = attempt.finishedAt === null ? null : score(exam,attempt);
   const summary = result ? `${clock(attempt.finishedAt-attempt.startedAt)} · ${attempt.reason==='timeout'?'Time expired':'Submitted'} · ${attempt.order.length} questions` : 'In progress';
-  return `<div class="history"><div><strong>${new Date(attempt.startedAt).toLocaleString()}</strong><div class="muted">${summary}</div></div>
+  return `<div class="history"><div><strong>${new Date(attempt.startedAt).toLocaleString()}</strong><div class="muted">${attemptModeLabel(attempt)} · ${summary}</div></div>
     ${result ? `<strong>${fmt(result.score)}/${fmt(result.max)}</strong>${btn('Review','review',data('attempt',attempt.id))}` :
       btn('Resume','resume',data('attempt',attempt.id),'primary')}</div>`;
 }
@@ -76,10 +81,11 @@ export function detailView(db, exam) {
   return `${heading('Exam details',exam.title,exam.description || '')}
     <section class="panel"><div class="stats compact">
       <div><span>Questions</span><strong>${exam.questions.length}</strong></div>
-      <div><span>Duration</span><strong>${exam.durationMinutes === null ? 'Untimed' : exam.durationMinutes + ' min'}</strong></div>
+      <div><span>Test duration</span><strong>${exam.durationMinutes === null ? 'Untimed' : exam.durationMinutes + ' min'}</strong></div>
       <div><span>Marking</span><strong>+${fmt(exam.marking.correct)} / ${fmt(exam.marking.incorrect)}</strong></div></div>
+      ${canPractice(exam) ? `<p class="muted">${practiceBadge} Practice is untimed and offers feedback after each answer.</p>` : ''}
       <div class="actions">${ongoing ? btn('Resume exam','resume',data('attempt',ongoing.id),'primary') :
-        btn('Start new attempt','start',data('exam',exam.id),'primary')}
+        btn('Start test','start',data('exam',exam.id),'primary') + startPractice(exam)}
         ${btn('Export exam JSON','export-exam',data('exam',exam.id))}${printButtons(exam.id)}
         ${btn('Delete exam','delete',data('exam',exam.id),'danger')}</div></section>
     <h2 class="spaced">Attempt history</h2>

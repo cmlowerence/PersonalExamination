@@ -41,6 +41,7 @@ export function editorValidation(message, controls) {
       field.setAttribute('aria-describedby', description ? description + ' ' + message.id : message.id);
       message.textContent = error.message;
       message.hidden = false;
+      field.focus();
       throw error;
     }
   };

@@ -59,25 +59,29 @@ export function mountCatalogue(root, onStart, onStartError) {
         if (observer) observer.observe(card);
         else loadMarking(card, exam);
       }
-      const button = card.querySelector('.start-public');
-      button.disabled = Boolean(pendingStart);
-      if (pendingStart === exam) button.textContent = 'Loading…';
-      button.addEventListener('click', async () => {
-        pendingStart = exam;
-        for (const start of cards.querySelectorAll('.start-public')) start.disabled = true;
-        button.textContent = 'Loading…';
-        try { await onStart(exam, () => root.isConnected); }
-        catch (error) {
-          if (root.isConnected) onStartError(error);
-        } finally {
-          pendingStart = null;
-          for (const start of cards.querySelectorAll('.start-public')) {
-            start.disabled = false;
-            start.textContent = 'Start exam';
+      for (const button of card.querySelectorAll('.start-public')) {
+        button.disabled = Boolean(pendingStart);
+        if (pendingStart?.exam === exam && pendingStart.mode === button.dataset.mode) button.setAttribute('aria-busy','true');
+        button.addEventListener('click', async () => {
+          const {mode} = button.dataset;
+          const practiceEnabled = exam.practiceEnabled === true;
+          pendingStart = {exam,mode};
+          for (const start of cards.querySelectorAll('.start-public')) start.disabled = true;
+          button.setAttribute('aria-busy','true');
+          try { await onStart(exam, () => root.isConnected, mode); }
+          catch (error) {
+            if (root.isConnected) onStartError(error);
+          } finally {
+            pendingStart = null;
+            if (root.isConnected && practiceEnabled !== (exam.practiceEnabled === true)) draw();
+            for (const start of cards.querySelectorAll('.start-public')) {
+              start.disabled = false;
+              start.removeAttribute('aria-busy');
+            }
+            if (button.isConnected && document.activeElement === document.body) button.focus({preventScroll: true});
           }
-          if (button.isConnected && document.activeElement === document.body) button.focus({preventScroll: true});
-        }
-      });
+        });
+      }
     }
     if (found.length) return;
     if (exams.length) {

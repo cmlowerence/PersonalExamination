@@ -1,4 +1,4 @@
-import {createAttempt} from '../domain/attempts.js';
+import {attemptMode, attemptModeLabel, canPractice, createAttempt} from '../domain/attempts.js';
 import {answered, score} from '../domain/scoring.js';
 import {expire, expiredAttempts, finish, recordQuestionTime} from '../domain/timing.js';
 import {confirmationOpen, confirmAction, notify} from '../browser/components/feedback.js';
@@ -44,16 +44,17 @@ export function createPractice({store, route, navigate, showTime, onExpire}) {
     navigate(attempt.finishedAt === null ? 'exam' : 'results',id);
   }
 
-  function begin(examId, subset = null) {
+  function begin(examId, {subset = null, mode = 'test'} = {}) {
     const exam = store.exam(examId);
     if (!exam) throw Error('Exam not found.');
     const existing = store.data.attempts.find(a => a.examId === examId && a.finishedAt === null);
     if (existing) {
       if (subset) throw Error('Finish the existing attempt before starting a new one.');
       resume(existing.id);
+      if (mode !== attemptMode(existing)) notify(`Resumed your in-progress ${attemptModeLabel(existing).toLowerCase()} attempt.`);
       return;
     }
-    const attempt = createAttempt(exam,{subset});
+    const attempt = createAttempt(exam,{subset,mode});
     store.update(db => db.attempts.push(attempt));
     resume(attempt.id);
   }
@@ -143,7 +144,10 @@ export function createPractice({store, route, navigate, showTime, onExpire}) {
     setLanguage(code) { return edit(a => { a.language = code; }); },
     retry(id) {
       const a = store.attempt(id), exam = store.exam(a.examId);
-      begin(exam.id, score(exam,a).rows.filter(row => row.status !== 'correct').map(row => row.q.id));
+      begin(exam.id, {
+        subset:score(exam,a).rows.filter(row => row.status !== 'correct').map(row => row.q.id),
+        mode:canPractice(exam) ? attemptMode(a) : 'test'
+      });
     }
   };
 }

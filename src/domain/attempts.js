@@ -1,4 +1,9 @@
 import {check} from './validation.js';
+import {isPublicSnapshot} from './catalogue.js';
+
+export const attemptMode = attempt => attempt.mode ?? 'test';
+export const attemptModeLabel = attempt => attemptMode(attempt) === 'practice' ? 'Practice' : 'Test';
+export const canPractice = exam => !isPublicSnapshot(exam) || exam.practiceEnabled === true;
 
 export function uid() {
   return globalThis.crypto?.randomUUID?.() ||
@@ -14,7 +19,9 @@ function shuffled(items, random) {
   return copy;
 }
 
-export function createAttempt(exam, {subset = null, now = Date.now(), rng = Math.random} = {}) {
+export function createAttempt(exam, {subset = null, mode = 'test', now = Date.now(), rng = Math.random} = {}) {
+  check(['test','practice'].includes(mode), 'attempt.mode', 'unknown attempt mode');
+  check(mode !== 'practice' || canPractice(exam), 'attempt.mode', 'Practice is unavailable for this exam.');
   const questions = exam.questions.filter(q => !subset || subset.includes(q.id));
   check(questions.length > 0, 'attempt', 'no questions selected');
   const ids = questions.map(q => q.id);
@@ -24,7 +31,8 @@ export function createAttempt(exam, {subset = null, now = Date.now(), rng = Math
     return [q.id, exam.shuffleOptions && q.type !== 'true_false' ? shuffled(options, rng) : options];
   }));
   return {
-    id:uid(), examId:exam.id, startedAt:now, deadline:exam.durationMinutes === null ? null : now + exam.durationMinutes * 60000,
+    id:uid(), examId:exam.id, mode, startedAt:now,
+    deadline:mode === 'practice' || exam.durationMinutes === null ? null : now + exam.durationMinutes * 60000,
     finishedAt:null, order, optionOrder, answers:{}, review:[], visited:[order[0]], index:0, reason:null, questionTimes:{}
   };
 }

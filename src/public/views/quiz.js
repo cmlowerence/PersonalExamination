@@ -1,8 +1,10 @@
-import {answered, formatMarks, validResponse} from '../../domain/scoring.js';
+import {attemptMode, attemptModeLabel} from '../../domain/attempts.js';
+import {answered, formatMarks, grade, validResponse} from '../../domain/scoring.js';
 import {examLanguages, questionText} from '../../domain/translations.js';
 import {btn, esc} from '../../browser/components/html.js';
 import {languageAttribute, languageToggle} from '../../browser/components/language-picker.js';
 import {clock} from '../../browser/format.js';
+import {answerFeedback} from './answer-review.js';
 
 export function palette(attempt) {
   return attempt.order.map((id, i) => {
@@ -15,14 +17,15 @@ export function palette(attempt) {
   }).join('');
 }
 
-export function quizHTML(exam, attempt, status, paletteOpen) {
+export function quizHTML(exam, attempt, status, paletteOpen, checkedQuestion) {
   const q = exam.questions.find(q => q.id === attempt.order[attempt.index]);
   const value = attempt.answers[q.id];
   const marking = q.marking || exam.marking;
   const count = attempt.order.filter(id => answered(attempt.answers[id])).length;
   const languages = examLanguages(exam);
   const requested = attempt.language || languages[0];
-  const {language, original, translation} = questionText(exam, q, requested);
+  const wording = questionText(exam, q, requested);
+  const {language, original, translation} = wording;
   const lang = languageAttribute(language);
   const passage = translation?.passage ?? q.passage;
   const timerText = attempt.deadline === null ? 'Elapsed' : 'Remaining';
@@ -44,8 +47,12 @@ export function quizHTML(exam, attempt, status, paletteOpen) {
     }).join('')}
     </div>${q.type === 'multi_select' ? '<p class="muted">Select all correct answers. Exact match required.</p>' : ''}` : numeric;
   const marked = attempt.review.includes(q.id);
+  const practice = attemptMode(attempt) === 'practice';
+  const checked = practice && q.id === checkedQuestion;
+  const result = checked ? grade(q,value,exam.marking) : null;
+  const markUnit = Math.abs(result?.marks) === 1 ? 'mark' : 'marks';
   return `<div class="quiz-topbar" role="region" aria-label="Exam status">
-      <div class="quiz-title"><h1>${esc(exam.title)}</h1><p class="muted" id="answered-count">${count} of ${attempt.order.length} answered</p></div>
+      <div class="quiz-title"><h1>${esc(exam.title)}</h1><p class="muted">${attemptModeLabel(attempt)} · <span id="answered-count">${count} of ${attempt.order.length} answered</span></p></div>
       <div class="timer" role="timer" aria-label="Time ${timerText.toLowerCase()}"><small aria-hidden="true">${timerText}</small><strong id="timer">${clock(time)}</strong></div>
       <div class="quiz-tools">${btn('Save & exit','exit','title="Save &amp; exit"','secondary','⇥')}
         ${languageToggle(languages, requested)}</div>
@@ -66,12 +73,17 @@ export function quizHTML(exam, attempt, status, paletteOpen) {
           <div class="question-tools">
             ${btn('Clear response','clear','title="Clear response"','secondary','↺')}
             ${btn(marked ? 'Unmark review' : 'Mark for review','flag',`aria-pressed="${marked}" title="${marked ? 'Unmark review' : 'Mark for review'}"`,'secondary','⚑')}
+            ${practice ? btn('Check answer','check-answer',`title="Check answer" ${validResponse(q,value) ? '' : 'disabled'}`,'secondary','✓') : ''}
           </div>
           <div class="question-tools">
             ${btn('Previous','prev',`title="Previous" ${attempt.index === 0 ? 'disabled' : ''}`,'secondary','‹')}
             ${btn(attempt.index === attempt.order.length-1 ? 'Submit exam' : 'Save & next',attempt.index === attempt.order.length-1 ? 'submit' : 'next','','primary')}
           </div>
         </div>
+        ${checked ? `<section class="practice-feedback" tabindex="-1" aria-labelledby="practice-outcome">
+          <h3 id="practice-outcome" class="${result.status === 'correct' ? 'good' : 'bad'}">${result.status === 'correct' ? 'Correct' : 'Incorrect'} · ${formatMarks(result.marks)} ${markUnit}</h3>
+          ${answerFeedback(q,value,attempt,wording)}
+        </section>` : ''}
       </section>
       <aside class="panel palette" aria-label="Question navigation">
         <details id="question-navigation" ${paletteOpen ? 'open' : ''}>

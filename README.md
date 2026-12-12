@@ -1,14 +1,21 @@
-# Personal Exam v1.2.2
+# Personal Exam v1.2.3
 
-A free-to-browse examination portal and private exam player. One admin publishes JSON feeders, and visitors can practice without an account. Attempt data stays in the visitor's browser. This release accepts existing v1.0 exam JSON and local backups.
+A free-to-browse examination portal and private exam player. One admin publishes JSON feeders, and visitors can take exams without an account. Attempt data stays in the visitor's browser. This release accepts existing v1.0 exam JSON and local backups.
+
+## Test and Practice modes
+
+- **Test** follows the feeder's duration, including untimed tests, and reveals the answer review after submission.
+- **Practice** has no deadline. After entering a valid response, use **Check answer** to see the result and available explanations. You can revise your response and check it again. Submitting either mode saves the score and identifies the mode in attempt history.
+- Published exams start with Test mode. Select **Allow Practice mode** in the admin editor and save the card details to add a **Practice available** badge and a separate start button. Personal imports offer both modes. Saved public copies carry their last known setting and can be used offline. The app checks the current setting when starting an online Practice attempt for a still-published copy of the same revision.
+- Finish an in-progress attempt before starting another mode for the same exam. Attempts created before v1.2.3 appear as Test attempts.
 
 ## Languages, card settings, and PDFs
 
 Set an optional exam-level `language` such as `en` or `hi`. For individual questions you can set `language` to override it. Use `translations` keyed by language code, with a translated `question`, `passage` when present, and `options` keyed by the original option IDs. Translated `explanation` and `optionExplanations` are optional. For questions that test a language, set `languageLocked` to `true` and keep the original wording. The sample exam shows both English and Hindi text.
 
-In the admin Exam editor, set up to two badges and a display order for the public card. Lower numbers appear first in Recommended order. Save card details updates an existing listing without changing its exam revision. The app calculates correct marks and any deductions from the exam, including question-level overrides.
+In the admin Exam editor, set up to two custom badges and a display order for the public card. Lower numbers appear first in Recommended order. **Save card details** updates the listing and its Practice setting without creating a content revision. The app calculates correct marks and any deductions from the exam, including question-level overrides.
 
-The Question timing results tab shows recorded time for each question and adds time from revisits. Timing pauses when the quiz is hidden, when you leave the quiz, or when the submission dialog is open. The exam deadline continues to run. Exports include milliseconds in each result row. A dash indicates a question with no recorded time.
+The Question timing results tab shows recorded time for each question and adds time from revisits. Question timing pauses when the quiz is hidden, when you leave the quiz, or when the submission dialog is open. A timed Test deadline continues to run. Exports include milliseconds in each result row. A dash indicates a question with no recorded time.
 
 Use Question paper PDF or Answer key PDF from exam details or answer review, then select Save as PDF in the browser print dialog. From answer review the PDFs use the question and option order of that attempt. The AI prompt generator also offers an option to request two separate PDFs from the AI tool.
 
@@ -50,6 +57,8 @@ Use `npm test` for the engine and portal tests and `npm run build` for the stati
 
 - `/api/catalogue` returns a JSON object with `revision`, `categories`, and `exams` (initially empty). `/api/admin` when signed out returns 401. No credentials are visible in any frontend file.
 - `/admin/index.html`: incorrect password is rejected; correct password signs in. Create category `HP Exams`, then subcategory `Patwari`. Upload `examples/sample-exam.json`; validate and preview all answers. Save as draft. Verify an unauthenticated public browser cannot see or retrieve it. Publish it and check Explore. Try category and test-type filters and search.
+- Use the admin AI prompt and default marking controls with a deduction of `0.25` and check for `-0.25` in the output. Import two feeders as drafts and check that both appear in the chosen category.
+- Enable Practice for a published exam and check the badge and start button. In Practice, check and revise an answer, save and resume, then submit. Start a Test attempt and check that the configured timer and post-submission review work.
 - Start sample exam from public catalogue, answer, refresh, submit, check explanations, and retry. Use My tests and My dashboard to revisit saved exams. Edit published content in admin; the new version downloads with a different local ID, leaving earlier history unchanged. Unpublish and confirm it disappears for new visitors; existing local copies still work.
 - Check logout; test private admin endpoints in an incognito session (401). Check that cross-origin POSTs return 403. Test category deletion only when empty. Download the admin catalogue backup and verify it includes all exam JSON. Test offline attempts after the PWA has installed. Confirm the admin and API are never served from service-worker caches.
 - Verify old production V1 exams and attempts remain on the same origin after merging, then force-refresh if an old service worker serves V1. To clear only PWA caches use DevTools Application → Service Workers → Unregister and Cache Storage → remove `personal-exam-shell-*`; **do not clear LocalStorage or all site data**.
@@ -57,6 +66,10 @@ Use `npm test` for the engine and portal tests and `npm run build` for the stati
 ## Publishing workflow
 
 Create a category (optionally a subcategory) → New exam → paste JSON or choose file → Validate & preview → select category and type → Save draft or Publish. Public catalogue includes only categories containing published exams. Edit JSON changes exam content and creates a revision; status controls publish/unpublish independently. Saving an edited published exam as draft intentionally unpublishes it. Duplicate creates a distinct server exam. Admin can rename/reorder/delete empty categories and download individual feeders or export a complete catalogue backup. Backup restoration currently means recreating categories and reimporting feeders manually.
+
+- **Examinations** lets you find tests by title, category, description, or badge and filter by category or publication status. Use **Import JSON files as drafts** to validate and import one or more feeders into a category. A successful batch appears under Drafts for review and publishing. Each batch accepts up to 20 feeders and the same 3.5 MB request limit as the editor.
+- **Default marking** in the Exam editor accepts a deduction amount such as `0.25` on a mobile keypad. The feeder stores `-0.25`, and `0` means no deduction. Apply the marking to review the updated JSON and answer key. Validate or save applies any pending marking edits. Per-question overrides still take precedence.
+- **AI prompt** generates the feeder prompt from within Administration, with the same language, marking, and PDF options as the public tool. Copy it into your AI tool, then import the returned JSON as a draft.
 
 ## Design and limitations
 

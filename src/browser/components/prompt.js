@@ -1,8 +1,9 @@
-import {clearNotice, notify} from '../browser/components/feedback.js';
-import {downloadLink} from '../browser/files.js';
-import {makePrompt} from '../domain/prompt.js';
-import {languageTag} from '../domain/translations.js';
-import {promptView} from './views/prompt.js';
+import {clearNotice, notify} from './feedback.js';
+import {downloadLink} from '../files.js';
+import {makePrompt} from '../../domain/prompt.js';
+import {languageTag} from '../../domain/translations.js';
+import {signedDeduction} from './deduction-field.js';
+import {promptView} from './prompt-form.js';
 
 function rejectField(field, message) {
   field.setAttribute('aria-invalid', 'true');
@@ -26,12 +27,12 @@ function readPrompt(form) {
   }
   return {
     title:title.value.trim(), count:count.valueAsNumber, duration:duration.value === '' ? null : duration.valueAsNumber,
-    correct:correct.valueAsNumber, incorrect:incorrect.valueAsNumber, extra:extra.value.trim(),
+    correct:correct.valueAsNumber, incorrect:signedDeduction(incorrect.valueAsNumber), extra:extra.value.trim(),
     language:original, translations:translated, pdf:pdf.checked
   };
 }
 
-export function mountPrompt(root, guard) {
+export function mountPrompt(root, guard, schemaPath = 'exam.schema.json') {
   let values;
   root.addEventListener('input', ({target}) => {
     if (target.form?.id !== 'prompt-form' || !target.hasAttribute('aria-invalid')) return;
@@ -48,20 +49,26 @@ export function mountPrompt(root, guard) {
       notify('Prompt generated.');
     });
   });
+  root.addEventListener('click', event => {
+    const button = event.target.closest('[data-action=copy-prompt], [data-action=schema]');
+    if (!button || button.disabled) return;
+    guard(async () => {
+      if (button.dataset.action === 'schema') {
+        downloadLink(schemaPath,'exam.schema.json');
+        return;
+      }
+      const output = root.querySelector('#prompt-output');
+      try {
+        await navigator.clipboard.writeText(output.value);
+        notify('Prompt copied.');
+      } catch {
+        output.select();
+        notify('Select and copy the prompt manually.');
+      }
+    });
+  });
   return {
     view: () => promptView(values),
-    actions:{
-      async 'copy-prompt'() {
-        const output = root.querySelector('#prompt-output');
-        try {
-          await navigator.clipboard.writeText(output.value);
-          notify('Prompt copied.');
-        } catch {
-          output.select();
-          notify('Select and copy the prompt manually.');
-        }
-      },
-      schema: () => downloadLink('exam.schema.json','exam.schema.json')
-    }
+    reset() { values = undefined; root.innerHTML = promptView(values); }
   };
 }

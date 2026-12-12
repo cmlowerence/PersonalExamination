@@ -1,5 +1,6 @@
 import {element} from '../../browser/dom.js';
 import {statCards} from '../../browser/components/stats.js';
+import {categoryLabel} from '../../domain/catalogue.js';
 
 export function actionButton(label, onClick, className = 'secondary') {
   const button = element('button', label, className);
@@ -26,6 +27,7 @@ export function examRow(exam, label, buttons) {
   const details = element('p', undefined, 'admin-row-details');
   details.append(element('span', exam.status.toUpperCase(), 'exam-type'), element('span', `${exam.questionCount} questions · ${label}`));
   for (const badge of exam.badges) details.append(element('span', badge, 'exam-badge'));
+  if (exam.practiceEnabled) details.append(element('span', 'Practice available', 'exam-badge practice-badge'));
   details.append(element('span', 'Order ' + exam.displayOrder));
   row.append(element('h3',exam.title), details, actions(buttons));
   return row;
@@ -44,4 +46,9 @@ export function replaceOptions(select, options) {
   const value = select.value;
   select.replaceChildren(...options);
   if (options.some(option => option.value === value)) select.value = value;
+}
+
+export function categoryOptions(categories, placeholder) {
+  const sorted = [...categories].sort((a,b) => a.order - b.order || a.name.localeCompare(b.name));
+  return [new Option(placeholder,''), ...sorted.map(category => new Option(categoryLabel(categories,category),category.id))];
 }
