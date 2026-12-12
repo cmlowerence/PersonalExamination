@@ -1,18 +1,20 @@
 import {STORAGE} from '../domain/backup.js';
 import {downloadJSON} from '../browser/files.js';
 import {mountTabs} from '../browser/components/tabs.js';
+import {mountPrompt} from '../browser/components/prompt.js';
 import {notify} from '../browser/components/feedback.js';
 import {createCatalogue} from './catalogue.js';
 import {mountCategories} from './categories.js';
 import {mountEditor} from './editor.js';
 import {mountExamList} from './exams.js';
+import {mountDraftImport} from './imports.js';
 import {mountSession} from './session.js';
-import {categoryPanel, editorPanel, examListPanel} from './views/panels.js';
+import {categoryPanel, editorPanel, examListPanel, promptPanel} from './views/panels.js';
 import {actionButton, renderStats} from './views/workspace.js';
 
 const byId = id => document.getElementById(id);
 const panels = byId('admin-panels');
-panels.innerHTML = categoryPanel() + editorPanel() + examListPanel();
+panels.innerHTML = categoryPanel() + editorPanel() + examListPanel() + promptPanel();
 const workspace = byId('workspace');
 const selectTab = mountTabs(byId('admin-tabs'));
 let busy = false;
@@ -20,7 +22,8 @@ let busy = false;
 const catalogue = createCatalogue(() => {
   categories.render();
   editor.fillCategories();
-  renderExams();
+  drafts.fillCategories();
+  exams.render();
   renderStats(byId('admin-stats'), catalogue.state.exams);
 });
 
@@ -57,9 +60,13 @@ const editor = mountEditor({root:panels, catalogue, save, onClick, run, selectTa
 const categories = mountCategories({
   form:byId('category-form'), list:byId('categories'), resetButton:byId('cancel-category'), catalogue, run, action, save
 });
-const renderExams = mountExamList({
-  list:byId('exams'), search:byId('exam-search'), status:byId('status-filter'), catalogue, editor, action, save
+const exams = mountExamList({
+  list:byId('exams'), search:byId('exam-search'), status:byId('status-filter'), categoryFilter:byId('category-filter'),
+  catalogue, editor, action, save
 });
+const drafts = mountDraftImport({form:byId('draft-import-form'), catalogue, run, onImported:exams.showImported});
+const prompt = mountPrompt(byId('view-prompt'),run,'../exam.schema.json');
+prompt.reset();
 const session = mountSession({
   form:byId('login'), workspace, panel:byId('login-panel'), logout:byId('logout'), status:byId('session-status'),
   run, refresh:catalogue.refresh,
@@ -68,7 +75,9 @@ const session = mountSession({
     catalogue.clear();
     editor.reset();
     categories.reset();
-    renderExams();
+    drafts.reset();
+    exams.reset();
+    prompt.reset();
   }
 });
 

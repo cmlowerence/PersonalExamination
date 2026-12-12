@@ -34,6 +34,12 @@ export function mountLibrary(root, store, begin) {
       const catalogue = await api('catalogue');
       if (!current()) return;
       if (!Array.isArray(catalogue.exams)) throw Error('Invalid catalogue');
+      const policies = new Map(catalogue.exams.map(exam => [snapshotId(exam), exam.practiceEnabled === true]));
+      if (store.data.exams.some(exam => policies.has(exam.id) && policies.get(exam.id) !== (exam.practiceEnabled === true))) {
+        store.update(db => {
+          for (const exam of db.exams) if (policies.has(exam.id)) exam.practiceEnabled = policies.get(exam.id);
+        });
+      }
       cards.innerHTML = recentCards(store.data, recentExams(store.data.exams,catalogue));
       status.textContent = 'Showing personal exams and saved copies of currently published versions.';
     } catch {
@@ -41,18 +47,41 @@ export function mountLibrary(root, store, begin) {
     }
   }
 
-  async function startPublic(meta, isCurrent) {
+  const snapshotId = ({id,revision}) => `public-${id}-${revision}`;
+
+  function syncPractice(id, metadata) {
+    const enabled = metadata.practiceEnabled === true;
+    if (enabled === (store.exam(id)?.practiceEnabled === true)) return;
+    store.update(db => { db.exams.find(exam => exam.id === id).practiceEnabled = enabled; });
+  }
+
+  async function refreshPractice(id) {
+    const exam = store.exam(id);
+    if (!exam || !isPublicSnapshot(exam)) return;
+    const [,publishedId,revision] = id.split('-');
+    let metadata;
+    try { ({metadata} = await fetchExam(publishedId,revision,true)); }
+    catch { return; } // Saved public snapshots can be used offline or after unpublishing.
+    if (store.exam(id) && metadata && snapshotId(metadata) === id) syncPractice(id,metadata);
+  }
+
+  async function startPublic(meta, isCurrent, mode) {
     const out = await fetchExam(meta.id, meta.revision);
     if (!isCurrent()) return;
     if (out.metadata?.id !== meta.id || out.metadata?.revision !== meta.revision) throw Error('Exam version changed. Refresh the catalogue.');
-    const id = `public-${meta.id}-${meta.revision}`;
-    const exam = validateExam({...out.exam, id});
-    if (!store.exam(id)) store.update(db => db.exams.push(exam));
-    begin(id);
+    meta.practiceEnabled = out.metadata.practiceEnabled === true;
+    const id = snapshotId(meta);
+    if (store.exam(id)) syncPractice(id,out.metadata);
+    else {
+      const exam = validateExam({...out.exam, id, practiceEnabled:meta.practiceEnabled});
+      store.update(db => db.exams.push(exam));
+    }
+    begin(id,{mode});
   }
 
   return {
     refreshRecent,
+    refreshPractice,
     startPublic,
     refreshAfterTimeout() {
       const search = find('#search');

@@ -9,6 +9,9 @@ input:where(:not([type=radio], [type=checkbox], [type=file])), select, textarea 
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 [aria-invalid=true] { border-color: var(--red); }
 label > input, label > select, label > textarea, label > .search-field { display: block; margin-top: 5px; }
+.deduction-input { position: relative; display: block; margin-top: 5px; }
+.deduction-input > span { position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.deduction-input input[type=number] { padding-inline-start: 28px; }
 input[type=file] { max-width: 100%; }
 input[type=search] { appearance: none; }
 textarea { resize: vertical; }

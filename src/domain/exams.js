@@ -86,6 +86,7 @@ export function validateExam(exam) {
   check(exam.durationMinutes === null || (isNumber(exam.durationMinutes) && exam.durationMinutes > 0 && exam.durationMinutes <= 1440),
     'durationMinutes', 'use null for untimed or 0 < minutes ≤ 1440');
   validateMarking(exam.marking, 'marking');
+  check(exam.practiceEnabled === undefined || typeof exam.practiceEnabled === 'boolean', 'practiceEnabled', 'expected boolean');
   const language = languageTag(exam.language);
   if (exam.language !== undefined) check(language, 'language', 'use a language code such as en or hi');
   for (const key of ['shuffleQuestions', 'shuffleOptions']) {

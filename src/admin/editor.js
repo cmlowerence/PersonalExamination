@@ -1,29 +1,52 @@
 import {parseJSON, validateExam} from '../domain/exams.js';
 import {uid} from '../domain/attempts.js';
 import {notify, confirmAction} from '../browser/components/feedback.js';
-import {categoryLabel} from '../domain/catalogue.js';
+import {signedDeduction} from '../browser/components/deduction-field.js';
 import {editorValidation} from './forms.js';
 import {examPreview} from './views/preview.js';
-import {replaceOptions} from './views/workspace.js';
+import {categoryOptions, replaceOptions} from './views/workspace.js';
 
 export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
   const find = selector => root.querySelector(selector);
   const form = find('#exam-form');
-  const {categoryId, type, badgeOne, badgeTwo, displayOrder} = form.elements;
+  const {categoryId, type, badgeOne, badgeTwo, displayOrder, practiceEnabled, correctMarks, wrongDeduction, skipDeduction} = form.elements;
   const json = find('#exam-json'), file = find('#exam-file');
   const title = find('#editor-title'), saveCard = find('#save-card'), preview = find('#preview-output');
-  const issues = editorValidation(find('#exam-error'), [json, categoryId, badgeOne, badgeTwo, displayOrder]);
+  const markingFields = [correctMarks, wrongDeduction, skipDeduction];
+  const issues = editorValidation(find('#exam-error'), [json, categoryId, badgeOne, badgeTwo, displayOrder, ...markingFields]);
   let original;
+  let markingEdited = false;
 
   function fillCategories() {
     const categories = catalogue.state?.categories ?? [];
-    const sorted = [...categories].sort((a,b) => a.order - b.order || a.name.localeCompare(b.name));
-    replaceOptions(categoryId, [new Option('Choose category',''), ...sorted.map(c => new Option(categoryLabel(categories,c),c.id))]);
+    replaceOptions(categoryId,categoryOptions(categories,'Choose category'));
+  }
+
+  function setMarking(marking) {
+    correctMarks.value = marking?.correct ?? 1;
+    wrongDeduction.value = Math.abs(marking?.incorrect ?? 0);
+    skipDeduction.value = Math.abs(marking?.unattempted ?? 0);
+    markingEdited = false;
+  }
+
+  function readMarking() {
+    for (const field of markingFields) if (!field.validity.valid) issues.fail(field,Error(field.validationMessage));
+    return {
+      correct:correctMarks.valueAsNumber,
+      incorrect:signedDeduction(wrongDeduction.valueAsNumber),
+      unattempted:signedDeduction(skipDeduction.valueAsNumber)
+    };
+  }
+
+  function syncMarkingFromJSON() {
+    try { setMarking(parseJSON(json.value)?.marking); }
+    catch { setMarking(); }
   }
 
   function reset() {
     original = undefined;
     form.reset();
+    setMarking();
     issues.clear();
     title.textContent = 'New examination';
     saveCard.hidden = true;
@@ -42,9 +65,11 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
       original = metadata;
       [badgeOne.value, badgeTwo.value] = [metadata.badges[0] || '', metadata.badges[1] || ''];
       displayOrder.value = metadata.displayOrder;
+      practiceEnabled.checked = metadata.practiceEnabled;
       saveCard.hidden = false;
     }
     json.value = JSON.stringify(content, null, 2);
+    setMarking(content.marking);
     categoryId.value = exam.categoryId;
     type.value = exam.type;
     title.textContent = duplicate ? 'Duplicate examination' : 'Editing ' + exam.title;
@@ -55,7 +80,8 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
   function checkRevision() {
     if (!original) return;
     const current = catalogue.state?.exams.find(exam => exam.id === original.id);
-    if (current?.revision !== original.revision || current.displayOrder !== original.displayOrder ||
+    if (current?.revision !== original.revision || current.status !== original.status ||
+      current.displayOrder !== original.displayOrder || current.practiceEnabled !== original.practiceEnabled ||
       JSON.stringify(current.badges) !== JSON.stringify(original.badges)) {
       throw Error('This exam or its card details changed. Reopen it before saving.');
     }
@@ -63,9 +89,14 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
 
   function validateJSON() {
     issues.clear();
+    const marking = markingEdited ? readMarking() : null;
     try {
       if (!json.value.trim()) throw Error('Paste examination JSON or upload a JSON file first.');
-      return validateExam(parseJSON(json.value));
+      const raw = parseJSON(json.value);
+      const exam = validateExam(marking ? {...raw, marking} : raw);
+      if (marking) json.value = JSON.stringify(exam,null,2);
+      setMarking(exam.marking);
+      return exam;
     } catch (error) {
       preview.replaceChildren();
       issues.fail(json, error);
@@ -80,7 +111,7 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     if (!displayOrder.validity.valid) {
       issues.fail(displayOrder, Error('Enter a whole number from −10,000 to 10,000 for display order.'));
     }
-    return {badges, displayOrder:displayOrder.valueAsNumber};
+    return {badges, displayOrder:displayOrder.valueAsNumber, practiceEnabled:practiceEnabled.checked};
   }
 
   async function saveExam(status) {
@@ -112,6 +143,11 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     preview.replaceChildren(examPreview(validateJSON()));
     notify('Valid JSON. Review the answer key before publishing.');
   }, 'Couldn’t validate the examination');
+  onClick('apply-marking', () => {
+    markingEdited = true;
+    preview.replaceChildren(examPreview(validateJSON()));
+    notify('Default marking applied to the JSON.');
+  }, 'Couldn’t apply the marking');
   onClick('save-draft', () => saveExam('draft'), 'Couldn’t save the draft');
   onClick('publish', () => saveExam('published'), 'Couldn’t publish the examination');
   onClick('save-card', async () => {
@@ -127,6 +163,11 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
   for (const control of [badgeOne, badgeTwo, displayOrder]) {
     control.addEventListener('input', () => issues.clear(control));
   }
+  for (const field of markingFields) field.addEventListener('input', () => {
+    markingEdited = true;
+    preview.replaceChildren();
+    issues.clear(field);
+  });
   file.addEventListener('change', () => {
     const selection = file.files[0];
     if (!selection) return;
@@ -134,6 +175,7 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     run(async () => {
       if (selection.size > 3_400_000) throw Error('Choose a JSON file smaller than 3.4 MB.');
       json.value = await selection.text();
+      syncMarkingFromJSON();
       preview.replaceChildren();
       issues.clear();
       notify(`Loaded ${selection.name}. Validate before saving.`);
@@ -143,6 +185,7 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     preview.replaceChildren();
     issues.clear(json);
   });
+  json.addEventListener('change',syncMarkingFromJSON);
   categoryId.addEventListener('change', () => issues.clear(categoryId));
 
   return {

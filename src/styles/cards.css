@@ -54,6 +54,7 @@
 .mark-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .mark-chip .ui-icon { font-size: .88rem; }
 .exam-badge { color: var(--accent); background: var(--soft); }
+.practice-badge { color: var(--green); background: var(--green-tint); }
 .mark-chip.positive { color: var(--green); background: var(--green-tint); }
 .mark-chip.negative { color: var(--red); background: var(--error-bg); }
 .mark-chip.neutral { color: var(--muted); background: var(--tint); }

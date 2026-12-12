@@ -13,7 +13,9 @@ export function markingHTML(marking) {
     (wrong || skipped ? wrong + skipped : chip('neutral', '⊘', 'No negative marking'));
 }
 
-export function examCardHTML({label, context, title, description, questions, duration, history, actions, badges = [], marking}) {
+export const practiceBadge = '<span class="exam-badge practice-badge">Practice available</span>';
+
+export function examCardHTML({label, context, title, description, questions, duration, history, actions, badges = [], marking, practiceEnabled}) {
   const time = duration === null ? 'Untimed' : `${duration} min`;
   return `<article class="panel exam-card" aria-label="${esc(title)}">
     <div class="card-label"><span class="exam-type">${esc(label)}</span>${context ? `<span>${esc(context)}</span>` : ''}</div>
@@ -24,6 +26,7 @@ export function examCardHTML({label, context, title, description, questions, dur
         <span><i class="sheet-icon" aria-hidden="true"></i>${esc(questions)} ${questions === 1 ? 'question' : 'questions'}</span>
         <span><i class="clock-icon" aria-hidden="true"></i>${esc(time)}</span>
         <div class="card-badges">${badges.slice(0, 2).map(badge => `<span class="exam-badge">${esc(badge)}</span>`).join('')}</div>
+        ${practiceEnabled ? practiceBadge : ''}
       </div>
       <div class="card-marking">${markingHTML(marking)}</div>
       ${history ? `<p class="card-history">${esc(history)}</p>` : ''}

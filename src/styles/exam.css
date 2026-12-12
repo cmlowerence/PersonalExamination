@@ -53,6 +53,8 @@ html[data-view=exam] main { padding-top: 0; }
 .letter { color: var(--muted); font-weight: 700; }
 .question-controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 .question-controls button[aria-pressed=true] { background: var(--soft); border-color: var(--accent); color: var(--accent); }
+.practice-feedback { margin-top: 16px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--tint); }
+.practice-feedback p:last-child { margin-bottom: 0; }
 @container (max-width: 34rem) {
   .question-tools .compact-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .question-tools button:has(.ui-icon) { min-width: var(--button-size); padding-inline: .5rem; }

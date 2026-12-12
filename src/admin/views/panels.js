@@ -1,4 +1,8 @@
 import {examTypes} from '../../domain/exam-types.js';
+import {deductionField} from '../../browser/components/deduction-field.js';
+
+const examTypeOptions = Object.entries(examTypes).map(([value,title]) => `<option value="${value}">${title}</option>`).join('');
+const enablePractice = '<label class="check-label"><input name="practiceEnabled" type="checkbox"> Allow Practice mode</label>';
 
 export function categoryPanel() {
   return `<section class="panel admin-pane" id="view-categories" role="tabpanel" aria-labelledby="tab-categories" tabindex="0" hidden>
@@ -22,22 +26,32 @@ export function editorPanel() {
   <form id="exam-form">
     <div class="form-grid">
       <label>Category<select name="categoryId" required></select></label>
-      <label>Test type<select name="type">
-            ${Object.entries(examTypes).map(([value, title]) => `<option value="${value}">${title}</option>`).join('')}
-    </select></label>
+      <label>Test type<select name="type">${examTypeOptions}</select></label>
     </div>
     <fieldset class="card-settings">
-      <legend>Public card</legend>
+      <legend>Public card and attempt settings</legend>
       <div class="form-grid">
         <label>Badge 1<input name="badgeOne" maxlength="28"></label>
         <label>Badge 2<input name="badgeTwo" maxlength="28"></label>
         <label>Display order<input name="displayOrder" type="number" min="-10000" max="10000" value="0" required aria-describedby="order-description"></label>
       </div>
       <p id="order-description" class="muted">Lower numbers appear first in Recommended order. Marking labels are calculated from the exam JSON.</p>
+      ${enablePractice}
+      <p class="muted">Practice is untimed and lets visitors check answers before submitting.</p>
       <button id="save-card" class="secondary" type="button" hidden>Save card details</button>
     </fieldset>
     <label>Upload JSON file<input id="exam-file" type="file" accept=".json,.txt,application/json"></label>
     <label>Examination JSON<textarea id="exam-json" rows="14" class="code" required spellcheck="false"></textarea></label>
+    <fieldset class="card-settings">
+      <legend>Default marking</legend>
+      <div class="marking-fields">
+        <label>Correct marks<input name="correctMarks" type="number" min="0.000001" max="100000" step="any" inputmode="decimal" required value="1"></label>
+        ${deductionField('Incorrect deduction','wrongDeduction',0)}
+        ${deductionField('Skipped deduction','skipDeduction',0)}
+      </div>
+      <p class="muted">Enter deduction amounts without a minus sign. These values fill the default marks and preserve question-level overrides.</p>
+      <button id="apply-marking" class="secondary" type="button">Apply marking to JSON</button>
+    </fieldset>
     <p id="exam-error" class="error" hidden></p>
     <div class="actions">
       <button id="preview" class="secondary" type="button">Validate &amp; preview</button>
@@ -53,8 +67,22 @@ export function editorPanel() {
 export function examListPanel() {
   return `<section class="panel admin-pane" id="view-exams" role="tabpanel" aria-labelledby="tab-exams" tabindex="0">
   <h2>All examinations</h2>
-  <div class="catalogue-tools">
+  <details class="draft-import" id="draft-import">
+    <summary>Import JSON files as drafts</summary>
+    <form id="draft-import-form" novalidate>
+      <div class="form-grid">
+        <label>Draft category<select name="categoryId" required></select></label>
+        <label>Draft test type<select name="type">${examTypeOptions}</select></label>
+      </div>
+      <label>Exam JSON files<input name="exams" type="file" accept=".json,.txt,application/json" multiple required></label>
+      ${enablePractice}
+      <p class="muted">Import up to 20 feeders per batch. Choose a combined file size under 3.5 MB.</p>
+      <button class="primary" type="submit">Import drafts</button>
+    </form>
+  </details>
+  <div class="catalogue-tools public-filters">
     <input id="exam-search" type="search" placeholder="Search exams" aria-label="Search exams">
+    <select id="category-filter" aria-label="Filter by category"></select>
     <select id="status-filter" aria-label="Publication status">
       <option value="">All statuses</option>
       <option value="published">Published</option>
@@ -63,4 +91,8 @@ export function examListPanel() {
   </div>
   <div id="exams" class="admin-list"></div>
 </section>`;
+}
+
+export function promptPanel() {
+  return '<section class="admin-pane" id="view-prompt" role="tabpanel" aria-labelledby="tab-prompt" tabindex="0" hidden></section>';
 }

@@ -11,6 +11,8 @@ export const freshDB = () => ({version:1, exams:[], attempts:[], theme:'light'})
 function validateAttempt(attempt, exam) {
   const questions = new Map(exam.questions.map(q => [q.id, q]));
   const {startedAt, deadline, finishedAt, order, index, answers, optionOrder} = attempt;
+  check(attempt.mode === undefined || ['test','practice'].includes(attempt.mode), 'attempt.mode', 'unknown mode');
+  check(attempt.mode !== 'practice' || deadline === null, 'attempt.deadline', 'practice must be untimed');
   check(isNumber(startedAt) && (deadline === null || isNumber(deadline) && deadline > startedAt) &&
     (finishedAt === null || isNumber(finishedAt) && finishedAt >= startedAt && (deadline === null || finishedAt <= deadline)),
   'attempt', 'invalid timestamps');
