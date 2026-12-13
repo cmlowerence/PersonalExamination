@@ -5,7 +5,7 @@ import {printExam} from './print.js';
 import {resultsView} from './views/results.js';
 
 export function mountReviews({root, store, render, navigate, math}) {
-  let tab, filter, language;
+  let tab, filter, language, selectTab;
   function reset() {
     tab = 'performance-tab';
     filter = 'all';
@@ -46,11 +46,16 @@ export function mountReviews({root, store, render, navigate, math}) {
     reset,
     view(attempt) { return resultsView(store.exam(attempt.examId),attempt,{tab,filter,language}); },
     bind() {
-      mountTabs(root.querySelector('#result-tabs'), id => { tab = id; math.render(); });
+      selectTab = mountTabs(root.querySelector('#result-tabs'), id => { tab = id; math.render(); });
       applyFilter();
     },
     actions:{
       review: ({attempt}) => navigate('results',attempt),
+      'review-question'({attempt,question}) {
+        navigate('results',attempt);
+        selectTab('answers-tab');
+        document.getElementById(`review-${question}`)?.focus();
+      },
       'question-paper': (props,source) => print(props,source,false),
       'answer-key': (props,source) => print(props,source,true),
       'export-result'({attempt}) {

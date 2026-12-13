@@ -1,4 +1,5 @@
 import {STORAGE} from '../domain/backup.js';
+import {isPublicSnapshot, snapshotId} from '../domain/catalogue.js';
 import {expire, expiredAttempts} from '../domain/timing.js';
 import {cancelConfirmation, clearNotice, confirmationOpen, notify} from '../browser/components/feedback.js';
 import {createMathRenderer} from '../browser/math.js';
@@ -6,6 +7,8 @@ import {mountCatalogue} from './catalogue.js';
 import {mountLibrary} from './library.js';
 import {openLocalStore} from './local-store.js';
 import {mountNavigation} from './navigation.js';
+import {mountNotebook} from './notebook.js';
+import {mountPrepare} from './prepare.js';
 import {createPractice} from './practice.js';
 import {mountPrompt} from '../browser/components/prompt.js';
 import {mountQuiz} from './quiz.js';
@@ -45,7 +48,8 @@ const practice = createPractice({
     if (attempt?.finishedAt != null) {
       navigate('results',attempt.id);
       notify('Time expired. Exam submitted.');
-    } else if (route.page === 'detail' && expired.some(a => a.examId === route.id) && !confirmationOpen()) {
+    } else if ((route.page === 'notebook' ||
+      ['detail','prepare'].includes(route.page) && expired.some(a => a.examId === route.id)) && !confirmationOpen()) {
       render();
     } else {
       library.refreshAfterTimeout();
@@ -53,6 +57,8 @@ const practice = createPractice({
   }
 });
 const library = mountLibrary(root,store,practice.begin);
+const prepare = mountPrepare({root,store,startPublic:library.startPublic,navigate});
+const notebook = mountNotebook({root,store,begin:practice.begin,refreshPractice:library.refreshPractice,math});
 const quiz = mountQuiz({root,store,practice,render,navigate,guard,refreshPractice:library.refreshPractice});
 const reviews = mountReviews({root,store,render,navigate,math});
 const transfers = mountTransfer({root,store,navigate,render,guard,clearError:() => { message = ''; }});
@@ -62,6 +68,8 @@ const views = {
   home:homeView,
   dashboard:() => dashboardView(store.data),
   library:() => libraryView(store.data),
+  notebook:notebook.view,
+  prepare:prepare.view,
   detail:() => detailView(store.data,store.exam(route.id)),
   exam:() => quiz.view(store.attempt(route.id),message),
   results:() => reviews.view(store.attempt(route.id)),
@@ -87,9 +95,8 @@ function render() {
   const title = page === 'home' ? 'Explore' : root.querySelector('h1')?.textContent;
   document.title = title ? title + ' · Personal Exam' : 'Personal Exam';
   if (page === 'results') reviews.bind();
-  if (page === 'home') unmountCatalogue = mountCatalogue(root.querySelector('#public-catalogue'),library.startPublic,error => {
-    notify(error.message,{error:true,title:'Couldn’t start the exam'});
-  });
+  if (page === 'home') unmountCatalogue = mountCatalogue(root.querySelector('#public-catalogue'),exam => navigate('prepare',snapshotId(exam)));
+  if (page === 'prepare') prepare.load(route.id);
   if (page === 'dashboard') library.refreshRecent();
   practice.sync();
   math.render();
@@ -100,6 +107,14 @@ function show(next) {
   if (next.page === 'exam' && (route.page !== 'exam' || next.id !== route.id)) quiz.reset();
   route = next;
   render();
+  const panel = root.firstElementChild;
+  const data = store.data;
+  let update;
+  if (next.page === 'detail') update = library.refreshPractice(next.id);
+  if (next.page === 'notebook' && data.exams.some(isPublicSnapshot)) update = library.refreshCatalogue(() => panel.isConnected);
+  update?.then(() => {
+    if (panel.isConnected && store.data !== data) render();
+  }).catch(() => { /* Last saved settings remain available offline. */ });
 }
 
 function navigate(page,id) {
@@ -116,7 +131,8 @@ function navigate(page,id) {
 const actions = {
   nav: ({page}) => navigate(page),
   detail: ({exam}) => navigate('detail',exam),
-  ...quiz.actions, ...reviews.actions, ...transfers.actions
+  'practice-topic': notebook.practice,
+  ...prepare.actions, ...quiz.actions, ...reviews.actions, ...transfers.actions
 };
 root.addEventListener('click', event => {
   if (event.target.closest('#browse-exams')) {

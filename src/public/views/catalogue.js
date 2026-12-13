@@ -23,8 +23,7 @@ export function publicCard(exam, category) {
     title: exam.title, description: exam.description, questions: exam.questionCount,
     duration: exam.durationMinutes, badges: exam.badges, marking: exam.marking,
     practiceEnabled: exam.practiceEnabled === true,
-    actions: `<button type="button" class="primary start-public" data-mode="test">${exam.practiceEnabled === true ? 'Start test' : 'Start exam'}</button>` +
-      (exam.practiceEnabled === true ? '<button type="button" class="secondary start-public" data-mode="practice">Start practice</button>' : '')
+    actions: '<button type="button" class="primary start-public">Start test</button>'
   });
 }
 

@@ -1,5 +1,6 @@
 import {formatMarks as fmt, score} from '../../domain/scoring.js';
 import {attemptMode, attemptModeLabel, canPractice} from '../../domain/attempts.js';
+import {isPublicSnapshot} from '../../domain/catalogue.js';
 import {examLanguages} from '../../domain/translations.js';
 import {btn, data, esc, heading} from '../../browser/components/html.js';
 import {languagePicker} from '../../browser/components/language-picker.js';
@@ -12,6 +13,8 @@ import {printButtons} from './print.js';
 export function resultsView(e, a, {tab:resultTab, filter, language:reviewLanguage}) {
   const r = score(e,a);
   const hasMistakes = r.rows.some(row => row.status !== 'correct');
+  const reattempt = isPublicSnapshot(e) ? btn('Reattempt full exam','detail',data('exam',e.id),'primary') :
+    btn('Reattempt full exam','start',data('exam',e.id) + data('mode',canPractice(e) ? attemptMode(a) : 'test'),'primary');
   const requested = reviewLanguage || a.language || examLanguages(e)[0];
   const totalTime = r.rows.reduce((sum, row) => sum + (row.timeMs ?? 0), 0);
   const timingRows = r.rows.map((row, index) => `<tr><th scope="row">${index+1}</th><td>${esc(row.q.section)}</td><td>${row.status}</td><td>${esc(timeText(row.timeMs))}</td></tr>`).join('');
@@ -37,8 +40,9 @@ export function resultsView(e, a, {tab:resultTab, filter, language:reviewLanguag
           <table><thead><tr><th scope="col">Section</th><th scope="col">Correct</th><th scope="col">Wrong</th><th scope="col">Skipped</th><th scope="col">Score</th><th scope="col">Accuracy</th></tr></thead>
           <tbody>${r.sections.map(s => `<tr><td>${esc(s.name)}</td><td>${s.correct}</td><td>${s.incorrect}</td><td>${s.skipped}</td><td>${fmt(s.score)}/${fmt(s.max)}</td><td>${s.accuracy===null?'—':fmt(s.accuracy)+'%'}</td></tr>`).join('')}</tbody></table>
         </div>
-        <div class="actions">${btn('Exam details','detail',data('exam',e.id))}${btn('Reattempt full exam','start',data('exam',e.id) + data('mode',canPractice(e) ? attemptMode(a) : 'test'),'primary')}
-          ${btn('Retry mistakes','retry',data('attempt',a.id)+(hasMistakes?'':' disabled'))}${btn('Export result','export-result',data('attempt',a.id))}</div>
+        <div class="actions">${btn('Exam details','detail',data('exam',e.id))}${reattempt}
+          ${btn('Retry mistakes','retry',data('attempt',a.id)+(hasMistakes?'':' disabled'))}${btn('Mistake notebook','nav',data('page','notebook'))}
+          ${btn('Export result','export-result',data('attempt',a.id))}</div>
       </div>
     </section>
     <section id="answers-panel" role="tabpanel" aria-labelledby="answers-tab" tabindex="0" ${resultTab === 'answers-tab' ? '' : 'hidden'}>

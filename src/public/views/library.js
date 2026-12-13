@@ -14,20 +14,21 @@ function attemptsFor(db, exam) {
 const startPractice = exam => canPractice(exam) ? btn('Start practice','start',data('exam',exam.id) + data('mode','practice')) : '';
 
 function examCard(db, e){
+  const published = isPublicSnapshot(e);
   const attempts = attemptsFor(db, e);
   const ongoing = attempts.find(a => a.finishedAt === null);
   const completed = attempts.filter(a => a.finishedAt !== null);
   const result = completed.length ? score(e, completed[0]) : null;
   const history = completed.length + (completed.length === 1 ? ' completed attempt' : ' completed attempts');
   return examCardHTML({
-    label: isPublicSnapshot(e) ? 'Saved public exam' : 'Private exam',
+    label: published ? 'Saved public exam' : 'Private exam',
     context: ongoing ? `In progress · ${attemptModeLabel(ongoing)}` : '', title: e.title, description: e.description,
     questions: e.questions.length, duration: e.durationMinutes, marking: markingRanges(e),
     practiceEnabled: canPractice(e),
     history: result ? `${history} · Last score ${fmt(result.score)}/${fmt(result.max)}` : '',
-    actions: btn(ongoing?'Resume':'Start exam',ongoing?'resume':'start',data(ongoing?'attempt':'exam',ongoing?.id||e.id),'primary')
-      + (ongoing ? '' : startPractice(e))
-      + btn('Details','detail',`${data('exam',e.id)} title="Details"`,'secondary','ⓘ')
+    actions: published && !ongoing ? btn('Start test','detail',data('exam',e.id),'primary') :
+      btn(ongoing?'Resume':'Start exam',ongoing?'resume':'start',data(ongoing?'attempt':'exam',ongoing?.id||e.id),'primary')
+      + (ongoing ? '' : startPractice(e)) + btn('Details','detail',`${data('exam',e.id)} title="Details"`,'secondary','ⓘ')
   });
 }
 

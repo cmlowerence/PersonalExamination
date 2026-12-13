@@ -1,10 +1,12 @@
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {fileURLToPath} from 'node:url';
+import {readFileSync} from 'node:fs';
 import {test as base, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 const sample = fileURLToPath(new URL('../../examples/sample-exam.json', import.meta.url));
+const sampleExam = () => JSON.parse(readFileSync(sample,'utf8'));
 const test = base.extend({
   // Each test gets a fresh catalogue and the local server's disposable admin login.
   portal: async ({}, use) => {
@@ -273,12 +275,16 @@ test('publish a draft, filter the public card and start the published exam', asy
   await page.route('**/api/exam?*', route => route.fulfill({
     status: 404, json: {error: 'This examination is no longer available.'}
   }), {times:1});
-  await card.getByRole('button', {name:'Start exam'}).click();
-  await expect(feedback).toContainText('This examination is no longer available.');
-  await expect(feedback).toBeInViewport();
-  await expect(page.locator('.catalogue-count')).toHaveText('2 exams');
-  await page.getByRole('button', {name:'Dismiss notification'}).click();
-  await card.getByRole('button', {name:'Start exam'}).click();
+  await card.getByRole('button', {name:'Start test'}).click();
+  const unavailable = page.locator('#prepare-exam').getByRole('alert');
+  await expect(unavailable).toContainText('This examination is no longer available.');
+  await expect(unavailable).toBeInViewport();
+  await page.getByRole('button', {name:'Retry',exact:true}).click();
+  await expect(page.getByRole('heading', {name:/Sample examination/,level:1})).toBeVisible();
+  await expect(page.getByText(sampleExam().description,{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Start practice'})).toHaveCount(0);
+  await expect(page.locator('.quiz-topbar')).toHaveCount(0);
+  await page.getByRole('button', {name:'Start test',exact:true}).click();
   await expect(page.locator('#answered-count')).toContainText('0 of 5 answered');
 });
 
@@ -336,7 +342,7 @@ test('language toggle, sticky time and question timing survive navigation', asyn
   await checkAccessibility(page);
 });
 
-test('admin draft tools, deduction amounts and opt-in practice work together', async ({page, portal}) => {
+test('admin topics, exam overview and targeted notebook practice work together', async ({page, portal}) => {
   test.setTimeout(60_000);
   await page.goto(portal.url + '/admin/');
   await page.getByLabel('Username').fill('admin');
@@ -358,16 +364,24 @@ test('admin draft tools, deduction amounts and opt-in practice work together', a
   await page.getByRole('tab', {name:'Examinations'}).click();
   await page.getByText('Import JSON files as drafts',{exact:true}).click();
   await page.getByLabel('Draft category').selectOption({label:'Science'});
-  await page.getByLabel('Exam JSON files').setInputFiles(sample);
+  const feeder = sampleExam();
+  delete feeder.questions[4].topic;
+  await page.getByLabel('Exam JSON files').setInputFiles({name:'sample.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(feeder))});
   await page.getByRole('button', {name:'Import drafts',exact:true}).click();
   await expect(page.locator('#exams')).toContainText('DRAFT');
   await expect(page.getByLabel('Filter by category').locator('option:checked')).toHaveText('Science');
   await page.getByRole('button', {name:'Edit JSON'}).click();
   const editor = page.getByRole('tabpanel',{name:'Exam editor'});
+  await editor.getByText('Notebook topics',{exact:true}).click();
+  await editor.getByLabel('Topic for untagged questions').fill('Arithmetic drills');
+  await editor.getByRole('button',{name:'Fill missing topics'}).click();
+  await expect(editor.getByLabel('Examination JSON')).toHaveValue(/"topic": "Arithmetic drills"/);
   await expect(editor.getByLabel('Incorrect deduction')).toHaveValue('0.25');
   await editor.getByLabel('Incorrect deduction').fill('0.5');
   await editor.getByRole('button', {name:'Apply marking to JSON'}).click();
   await expect(editor.getByLabel('Examination JSON')).toHaveValue(/"incorrect": -0\.5/);
+  await editor.getByText('Notebook topic coverage',{exact:true}).click();
+  await expect(editor.getByText('Arithmetic drills · 1',{exact:true})).toBeVisible();
   await editor.getByLabel('Allow Practice mode').check();
   await editor.getByRole('button', {name:'Publish exam',exact:true}).click();
   await page.getByRole('dialog').getByRole('button', {name:'Publish exam',exact:true}).click();
@@ -376,7 +390,13 @@ test('admin draft tools, deduction amounts and opt-in practice work together', a
   await page.getByRole('link', {name:'Public site'}).click();
   const card = page.getByRole('article',{name:/Sample examination/});
   await expect(card.getByText('Practice available',{exact:true})).toBeVisible();
-  await card.getByRole('button',{name:'Start practice'}).click();
+  await card.getByRole('button',{name:'Start test'}).click();
+  await expect(page.getByRole('heading',{name:feeder.title,level:1})).toBeVisible();
+  await expect(page.getByText(feeder.description,{exact:true})).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('personal-exam-v1')).attempts.length)).toBe(0);
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  await checkLayout(page);
+  await page.getByRole('button',{name:'Start practice'}).click();
   await expect(page.getByRole('timer',{name:'Time elapsed'})).toBeVisible();
   const check = page.getByRole('button',{name:'Check answer'});
   await expect(check).toBeDisabled();
@@ -389,14 +409,57 @@ test('admin draft tools, deduction amounts and opt-in practice work together', a
   await expect(page.locator('.practice-feedback')).toHaveCount(0);
   await check.click();
   await expect(page.locator('.practice-feedback')).toContainText('Incorrect · -0.5 marks');
+  await page.getByRole('button',{name:'Mark for review',exact:true}).click();
   await page.getByRole('button',{name:'Save & exit'}).click();
   await page.getByRole('button',{name:'Resume exam'}).click();
   await expect(page.getByRole('timer',{name:'Time elapsed'})).toBeVisible();
   await page.getByRole('button',{name:'Submit examination',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Submit exam',exact:true}).click();
   await expect(page.getByText('Practice results',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Mistake notebook'}).click();
+  await page.getByLabel('Question status').selectOption('flagged');
+  const history = page.locator('.notebook-topic').filter({has:page.getByRole('heading',{name:'History',exact:true})});
+  await history.getByText('Review 1 question',{exact:true}).click();
+  await expect(history.getByText('Flagged',{exact:true})).toBeVisible();
+  await history.getByRole('button',{name:'Review answer'}).click();
+  await expect(page.getByRole('tab',{name:'Answer review'})).toHaveAttribute('aria-selected','true');
+  await expect(page.locator('#review-q001')).toBeFocused();
+  await page.goBack();
+  await expect(page.getByRole('heading',{name:'Mistake notebook',level:1})).toBeVisible();
+  await history.getByRole('button',{name:'Practice 1 question'}).click();
+  await expect(page.locator('#answered-count')).toHaveText('0 of 1 answered');
+  await page.getByRole('radio',{name:/25 January 1971/}).check();
+  await page.getByRole('button',{name:'Submit examination',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Submit exam',exact:true}).click();
+  await page.getByRole('button',{name:'Mistake notebook'}).click();
+  await expect(page.getByText('No questions match these filters.',{exact:true})).toBeVisible();
+  await page.goBack();
   await page.getByRole('button',{name:'Exam details'}).click();
   await page.getByRole('button',{name:'Start test'}).click();
   await expect(page.getByRole('timer',{name:'Time remaining'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Check answer'})).toHaveCount(0);
+});
+
+test('the exam overview checks an admin toggle again before starting Practice', async ({page, portal}) => {
+  const headers = {Origin:portal.url,'X-PE-Request':'1'};
+  const post = async (endpoint,data) => {
+    const response = await page.request.post(portal.url + '/api/' + endpoint,{headers,data});
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  await post('login',{username:'admin',password:portal.password});
+  const category = await post('admin',{action:'saveCategory',name:'Science',catalogueRevision:0});
+  const published = await post('admin',{action:'saveExam',categoryId:category.id,type:'mock_test',status:'published',
+    practiceEnabled:true,exam:sampleExam(),catalogueRevision:category.catalogue.revision});
+  await page.goto(portal.url);
+  await page.getByRole('article',{name:/Sample examination/}).getByRole('button',{name:'Start test'}).click();
+  const practice = page.getByRole('button',{name:'Start practice'});
+  await expect(practice).toBeVisible();
+  await post('admin',{action:'saveCard',id:published.id,practiceEnabled:false,catalogueRevision:published.catalogue.revision});
+  await practice.click();
+  await expect(page.getByRole('alert')).toContainText('Practice is unavailable');
+  await expect(practice).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('personal-exam-v1')).attempts.length)).toBe(0);
+  await page.getByRole('button',{name:'Start test',exact:true}).click();
+  await expect(page.getByRole('timer',{name:'Time remaining'})).toBeVisible();
 });

@@ -5,7 +5,7 @@ import {categoryName, filterCatalogue} from '../domain/catalogue.js';
 import {examTypes} from '../domain/exam-types.js';
 import {catalogueHTML, emptyCatalogue, publicCard} from './views/catalogue.js';
 
-export function mountCatalogue(root, onStart, onStartError) {
+export function mountCatalogue(root, prepare) {
   if (!root || root.dataset.mounted) return;
   root.dataset.mounted = '1';
   root.innerHTML = catalogueHTML();
@@ -18,7 +18,7 @@ export function mountCatalogue(root, onStart, onStartError) {
   const status = root.querySelector('[role=status]');
   const cards = root.querySelector('.card-grid');
   type.append(new Option('All test types',''), ...Object.entries(examTypes).map(([id,title]) => new Option(title,id)));
-  let category = '', catalogue, pendingStart;
+  let category = '', catalogue;
   const legacyCards = new WeakMap();
   const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
     for (const {target, isIntersecting} of entries) {
@@ -59,29 +59,7 @@ export function mountCatalogue(root, onStart, onStartError) {
         if (observer) observer.observe(card);
         else loadMarking(card, exam);
       }
-      for (const button of card.querySelectorAll('.start-public')) {
-        button.disabled = Boolean(pendingStart);
-        if (pendingStart?.exam === exam && pendingStart.mode === button.dataset.mode) button.setAttribute('aria-busy','true');
-        button.addEventListener('click', async () => {
-          const {mode} = button.dataset;
-          const practiceEnabled = exam.practiceEnabled === true;
-          pendingStart = {exam,mode};
-          for (const start of cards.querySelectorAll('.start-public')) start.disabled = true;
-          button.setAttribute('aria-busy','true');
-          try { await onStart(exam, () => root.isConnected, mode); }
-          catch (error) {
-            if (root.isConnected) onStartError(error);
-          } finally {
-            pendingStart = null;
-            if (root.isConnected && practiceEnabled !== (exam.practiceEnabled === true)) draw();
-            for (const start of cards.querySelectorAll('.start-public')) {
-              start.disabled = false;
-              start.removeAttribute('aria-busy');
-            }
-            if (button.isConnected && document.activeElement === document.body) button.focus({preventScroll: true});
-          }
-        });
-      }
+      card.querySelector('.start-public').addEventListener('click', () => prepare(exam));
     }
     if (found.length) return;
     if (exams.length) {

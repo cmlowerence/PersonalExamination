@@ -1,4 +1,6 @@
-const pages = ['home','dashboard','library','import','prompt','settings'];
+import {snapshotRef} from '../domain/catalogue.js';
+
+const pages = ['home','dashboard','library','notebook','import','prompt','settings'];
 
 export function parseRoute(hash) {
   const [page,id] = hash.slice(1).split('/');
@@ -8,6 +10,7 @@ export function parseRoute(hash) {
 export function resolveRoute(hash, store) {
   const route = parseRoute(hash);
   if (pages.includes(route.page)) return {page:route.page};
+  if (route.page === 'prepare' && snapshotRef(route.id)) return route;
   if (route.page === 'detail' && store.exam(route.id)) return route;
   const attempt = store.attempt(route.id);
   if (route.page === 'exam' && attempt) {
