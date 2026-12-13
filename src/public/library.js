@@ -1,5 +1,5 @@
 import {api, fetchExam} from '../browser/api.js';
-import {isPublicSnapshot, recentExams} from '../domain/catalogue.js';
+import {isPublicSnapshot, recentExams, snapshotId, snapshotRef} from '../domain/catalogue.js';
 import {validateExam} from '../domain/exams.js';
 import {libraryCards, recentCards} from './views/library.js';
 
@@ -19,6 +19,19 @@ export function mountLibrary(root, store, begin) {
     if (target.id === 'search') filter(target.value);
   });
 
+  async function refreshCatalogue(isCurrent) {
+    const catalogue = await api('catalogue');
+    if (!isCurrent()) return;
+    if (!Array.isArray(catalogue.exams)) throw Error('Invalid catalogue');
+    const policies = new Map(catalogue.exams.map(exam => [snapshotId(exam), exam.practiceEnabled === true]));
+    if (store.data.exams.some(exam => policies.has(exam.id) && policies.get(exam.id) !== (exam.practiceEnabled === true))) {
+      store.update(db => {
+        for (const exam of db.exams) if (policies.has(exam.id)) exam.practiceEnabled = policies.get(exam.id);
+      });
+    }
+    return catalogue;
+  }
+
   async function refreshRecent() {
     const cards = find('#recent-exams'), status = find('#recent-status');
     if (!cards || !status) return;
@@ -31,23 +44,14 @@ export function mountLibrary(root, store, begin) {
     }
     status.textContent = 'Checking publication status…';
     try {
-      const catalogue = await api('catalogue');
-      if (!current()) return;
-      if (!Array.isArray(catalogue.exams)) throw Error('Invalid catalogue');
-      const policies = new Map(catalogue.exams.map(exam => [snapshotId(exam), exam.practiceEnabled === true]));
-      if (store.data.exams.some(exam => policies.has(exam.id) && policies.get(exam.id) !== (exam.practiceEnabled === true))) {
-        store.update(db => {
-          for (const exam of db.exams) if (policies.has(exam.id)) exam.practiceEnabled = policies.get(exam.id);
-        });
-      }
+      const catalogue = await refreshCatalogue(current);
+      if (!catalogue) return;
       cards.innerHTML = recentCards(store.data, recentExams(store.data.exams,catalogue));
       status.textContent = 'Showing personal exams and saved copies of currently published versions.';
     } catch {
       if (current()) status.textContent = 'Publication status unavailable. Downloaded public exams remain in My tests.';
     }
   }
-
-  const snapshotId = ({id,revision}) => `public-${id}-${revision}`;
 
   function syncPractice(id, metadata) {
     const enabled = metadata.practiceEnabled === true;
@@ -56,11 +60,10 @@ export function mountLibrary(root, store, begin) {
   }
 
   async function refreshPractice(id) {
-    const exam = store.exam(id);
-    if (!exam || !isPublicSnapshot(exam)) return;
-    const [,publishedId,revision] = id.split('-');
+    const ref = snapshotRef(id);
+    if (!store.exam(id) || !ref) return;
     let metadata;
-    try { ({metadata} = await fetchExam(publishedId,revision,true)); }
+    try { ({metadata} = await fetchExam(ref.id,ref.revision,true)); }
     catch { return; } // Saved public snapshots can be used offline or after unpublishing.
     if (store.exam(id) && metadata && snapshotId(metadata) === id) syncPractice(id,metadata);
   }
@@ -72,7 +75,8 @@ export function mountLibrary(root, store, begin) {
     meta.practiceEnabled = out.metadata.practiceEnabled === true;
     const id = snapshotId(meta);
     if (store.exam(id)) syncPractice(id,out.metadata);
-    else {
+    if (mode === 'practice' && !meta.practiceEnabled) throw Error('Practice is unavailable for this exam.');
+    if (!store.exam(id)) {
       const exam = validateExam({...out.exam, id, practiceEnabled:meta.practiceEnabled});
       store.update(db => db.exams.push(exam));
     }
@@ -80,6 +84,7 @@ export function mountLibrary(root, store, begin) {
   }
 
   return {
+    refreshCatalogue,
     refreshRecent,
     refreshPractice,
     startPublic,

@@ -37,11 +37,17 @@ export function editorPanel() {
       </div>
       <p id="order-description" class="muted">Lower numbers appear first in Recommended order. Marking labels are calculated from the exam JSON.</p>
       ${enablePractice}
-      <p class="muted">Practice is untimed and lets visitors check answers before submitting.</p>
+      <p class="muted">Practice adds an untimed option to the start screen and enables topic drills in the mistake notebook.</p>
       <button id="save-card" class="secondary" type="button" hidden>Save card details</button>
     </fieldset>
     <label>Upload JSON file<input id="exam-file" type="file" accept=".json,.txt,application/json"></label>
     <label>Examination JSON<textarea id="exam-json" rows="14" class="code" required spellcheck="false"></textarea></label>
+    <details class="draft-import topic-settings">
+      <summary>Notebook topics</summary>
+      <label>Topic for untagged questions<input name="fallbackTopic" maxlength="100"></label>
+      <p class="muted">Use each question's topic to group mistakes. Untagged questions use their section name.</p>
+      <button id="fill-topics" class="secondary" type="button">Fill missing topics</button>
+    </details>
     <fieldset class="card-settings">
       <legend>Default marking</legend>
       <div class="marking-fields">

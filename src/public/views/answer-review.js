@@ -42,7 +42,7 @@ export function answerReview(row, exam, attempt, index, requested) {
   const {language, translation} = wording;
   const lang = languageAttribute(language);
   const passage = translation?.passage ?? q.passage;
-  return `<article class="panel review-card" data-status="${status}" data-flag="${attempt.review.includes(q.id)}">
+  return `<article class="panel review-card" id="review-${esc(q.id)}" tabindex="-1" data-status="${status}" data-flag="${attempt.review.includes(q.id)}">
     <div class="question-top"><div class="eyebrow">Question ${index+1} · ${esc(q.section)}${q.topic ? ' / ' + esc(q.topic) : ''}</div>
       <div class="tags"><span class="tag ${status === 'correct' ? 'good' : status === 'incorrect' ? 'bad' : ''}">${status} · ${formatMarks(marks)} marks</span>
       ${timeMs !== null ? `<span class="tag">${esc(timeText(timeMs))}</span>` : ''}</div></div>

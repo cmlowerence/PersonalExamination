@@ -1,13 +1,22 @@
-# Personal Exam v1.2.3
+# Personal Exam v1.2.4
 
 A free-to-browse examination portal and private exam player. One admin publishes JSON feeders, and visitors can take exams without an account. Attempt data stays in the visitor's browser. This release accepts existing v1.0 exam JSON and local backups.
 
 ## Test and Practice modes
 
+- From Explore, **Start test** opens the exam overview with its description, duration, question count, and marks. The timer starts only after the examinee chooses **Start test** on that page. An eligible exam also offers **Start practice** there.
 - **Test** follows the feeder's duration, including untimed tests, and reveals the answer review after submission.
 - **Practice** has no deadline. After entering a valid response, use **Check answer** to see the result and available explanations. You can revise your response and check it again. Submitting either mode saves the score and identifies the mode in attempt history.
 - Published exams start with Test mode. Select **Allow Practice mode** in the admin editor and save the card details to add a **Practice available** badge and a separate start button. Personal imports offer both modes. Saved public copies carry their last known setting and can be used offline. The app checks the current setting when starting an online Practice attempt for a still-published copy of the same revision.
 - Finish an in-progress attempt before starting another mode for the same exam. Attempts created before v1.2.3 appear as Test attempts.
+
+## Mistake notebook
+
+Open **Mistake notebook** from navigation or an attempt's results. It groups incorrect, unanswered, and flagged questions from completed attempts by topic. The latest submitted result for each question controls its entry. A correct, unflagged answer clears the entry, and a question outside a later practice set keeps its previous result.
+
+Filter by topic, exam, or status. **Review answer** opens the corresponding answer review. **Practice questions** starts an untimed set for the selected topic and exam when the exam allows Practice. Saved attempts supply the notebook, so it works offline and is included in browser backups. Student attempt history stays in their browser.
+
+In the admin Exam editor, **Validate & preview** shows notebook topic coverage. Edit a question's `topic` in the JSON, or use **Notebook topics → Fill missing topics** to fill blank topics together. The section name serves as the fallback. Publishing the edited feeder applies the labels to its new revision. **Allow Practice mode** controls both the start-screen option and topic drills for published exams.
 
 ## Languages, card settings, and PDFs
 

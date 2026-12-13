@@ -38,7 +38,7 @@
   .quiz-tools [data-action=exit] { min-width: var(--button-size); padding-inline: .5rem; }
 }
 @media (max-width: 420px) {
-  #nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--button-size)), 1fr)); }
+  #nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--button-size)), 1fr)); gap: 1px; }
   .navlink > .ui-icon { display: inline-flex; }
   .top button:has(.ui-icon), .top .admin-link { min-width: var(--button-size); padding-inline: .5rem; }
   .top .compact-label {

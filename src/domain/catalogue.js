@@ -1,7 +1,13 @@
 // Existing V2 public snapshots use a server ID and immutable revision in their local ID.
-export const isPublicSnapshot = exam => /^public-[a-f0-9]{32}-[a-f0-9]{32}$/.test(exam.id);
+const publicId = /^public-([a-f0-9]{32})-([a-f0-9]{32})$/;
+export const snapshotId = ({id,revision}) => `public-${id}-${revision}`;
+export const isPublicSnapshot = exam => publicId.test(exam.id);
+export function snapshotRef(value) {
+  const match = publicId.exec(value);
+  return match && {id:match[1], revision:match[2]};
+}
 export function recentExams(exams, catalogue = null, limit = 6) {
-  const published = new Set((catalogue?.exams || []).filter(e => e.status === 'published').map(e => `public-${e.id}-${e.revision}`));
+  const published = new Set((catalogue?.exams || []).filter(e => e.status === 'published').map(snapshotId));
   return exams.filter(e => !isPublicSnapshot(e) || published.has(e.id)).slice(-limit).reverse();
 }
 

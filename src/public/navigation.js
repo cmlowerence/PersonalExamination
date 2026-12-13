@@ -28,9 +28,9 @@ export function mountNavigation(main, location, canCloseMenu) {
 
   return {
     render(page) {
-      const parent = ['exam','detail','results'].includes(page) ? 'library' : page;
+      const parent = page === 'prepare' ? 'home' : ['exam','detail','results'].includes(page) ? 'library' : page;
       const links = [['home','Explore','⌂'],['dashboard','My dashboard','▦'],['library','My tests','▤'],
-        ['import','Import','⇧'],['prompt','AI prompt','✦'],['settings','Settings','⚙︎']]
+        ['notebook','Mistake notebook','⚑'],['import','Import','⇧'],['prompt','AI prompt','✦'],['settings','Settings','⚙︎']]
         .map(([route,label,icon]) => `<a class="navlink" href="#${route}" title="${label}" ${parent === route ? `aria-current="${page === route ? 'page' : 'location'}"` : ''}>${iconLabel(label,icon)}</a>`).join('');
       if (rendered !== links) {
         nav.innerHTML = links;

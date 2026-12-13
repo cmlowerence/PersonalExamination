@@ -25,6 +25,7 @@ export function makePrompt({title,count,duration,correct,incorrect,extra,languag
     `Create an exam titled ${title}. Generate exactly ${count} questions. Duration: ${duration} minutes (null means untimed). Marking: +${correct} correct, ${incorrect} incorrect, 0 skipped.`,
     extra ? `Test brief: ${extra}` : '',
     'Set description to a concise overview of the test, subjects and weightage. Use the brief to guide topic coverage and difficulty.',
+    'Give each question a concise topic label. Reuse the same label for closely related questions so the mistake notebook can group them.',
     'Explain why the correct answer fits. For every option, include a self-contained explanation of what it means and whether it applies. For close distractors, name the distinction that makes them tempting and explain how to distinguish them under exam conditions.',
     'Keep IDs unique and use original option IDs in correctAnswers. Use Unicode or LaTeX inside $...$ (escape backslashes in JSON). References are optional and must be genuine. For numeric/integer questions omit options and correctAnswers, use correctValue (number) and optional tolerance (zero for integer). Supported types: single_select, multi_select, true_false (IDs true and false), numeric, integer, assertion_reason. Use passage for reading questions. Per-question marking overrides are optional.',
     languageInstructions, pdfInstructions,

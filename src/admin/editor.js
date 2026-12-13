@@ -9,11 +9,11 @@ import {categoryOptions, replaceOptions} from './views/workspace.js';
 export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
   const find = selector => root.querySelector(selector);
   const form = find('#exam-form');
-  const {categoryId, type, badgeOne, badgeTwo, displayOrder, practiceEnabled, correctMarks, wrongDeduction, skipDeduction} = form.elements;
+  const {categoryId, type, badgeOne, badgeTwo, displayOrder, practiceEnabled, correctMarks, wrongDeduction, skipDeduction, fallbackTopic} = form.elements;
   const json = find('#exam-json'), file = find('#exam-file');
   const title = find('#editor-title'), saveCard = find('#save-card'), preview = find('#preview-output');
   const markingFields = [correctMarks, wrongDeduction, skipDeduction];
-  const issues = editorValidation(find('#exam-error'), [json, categoryId, badgeOne, badgeTwo, displayOrder, ...markingFields]);
+  const issues = editorValidation(find('#exam-error'), [json, categoryId, badgeOne, badgeTwo, displayOrder, fallbackTopic, ...markingFields]);
   let original;
   let markingEdited = false;
 
@@ -148,6 +148,21 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     preview.replaceChildren(examPreview(validateJSON()));
     notify('Default marking applied to the JSON.');
   }, 'Couldn’t apply the marking');
+  onClick('fill-topics', () => {
+    issues.clear();
+    const topic = fallbackTopic.value.trim();
+    if (!topic || !fallbackTopic.validity.valid) issues.fail(fallbackTopic,Error('Enter a topic of up to 100 characters.'));
+    const exam = validateJSON();
+    const missing = exam.questions.filter(q => !q.topic?.trim());
+    if (!missing.length) {
+      notify('Every question already has a topic.');
+      return;
+    }
+    for (const question of missing) question.topic = topic;
+    json.value = JSON.stringify(exam,null,2);
+    preview.replaceChildren(examPreview(exam));
+    notify(`Topic applied to ${missing.length} ${missing.length === 1 ? 'question' : 'questions'}. Save the exam to keep the changes.`);
+  }, 'Couldn’t fill missing topics');
   onClick('save-draft', () => saveExam('draft'), 'Couldn’t save the draft');
   onClick('publish', () => saveExam('published'), 'Couldn’t publish the examination');
   onClick('save-card', async () => {
@@ -160,7 +175,7 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     original = catalogue.state.exams.find(exam => exam.id === id);
   }, 'Couldn’t save card details');
 
-  for (const control of [badgeOne, badgeTwo, displayOrder]) {
+  for (const control of [badgeOne, badgeTwo, displayOrder, fallbackTopic]) {
     control.addEventListener('input', () => issues.clear(control));
   }
   for (const field of markingFields) field.addEventListener('input', () => {

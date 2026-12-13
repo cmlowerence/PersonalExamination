@@ -90,3 +90,15 @@ th { color: var(--muted); background: var(--bg); }
 .passage { white-space: pre-wrap; background: var(--bg); border-left: 3px solid var(--accent); padding: 15px; }
 .math { min-width: 0; }
 .math mjx-container { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+.prepare-exam { max-width: 48rem; margin-inline: auto; }
+.prepare-facts { padding: 0; border: 0; }
+.prepare-exam .card-marking { margin-bottom: 14px; }
+.notebook-topic > .notebook-source-head { margin-bottom: 10px; }
+.notebook-source { padding-block: 10px; border-top: 1px solid var(--border); }
+.notebook-source-head, .notebook-question { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.notebook-source-head :is(h2,h3), .notebook-question p { margin: 0; }
+.notebook-source summary { width: fit-content; padding-block: 8px; cursor: pointer; font-weight: 700; }
+.notebook-source ul { list-style: none; margin: 0; padding: 0; }
+.notebook-question { padding: 10px 0; border-top: 1px solid var(--border); }
+.notebook-question > div { min-width: 0; flex: 1 1 16rem; }
+.notebook-question .tags { margin-top: 5px; }

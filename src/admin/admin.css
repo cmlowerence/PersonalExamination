@@ -19,6 +19,8 @@
 .marking-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0 12px; }
 .draft-import { margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
 .draft-import summary { font-weight: 750; cursor: pointer; }
+.topic-settings { margin-block: 12px; }
+.admin-topic-list { margin-block: 6px 12px; padding-inline-start: 24px; }
 .admin-pane input[type=file] { width: 100%; }
 .admin-pane input::file-selector-button {
   min-height: 42px;
