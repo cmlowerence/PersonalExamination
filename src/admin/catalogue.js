@@ -33,7 +33,8 @@ export function createCatalogue(onChange) {
       }
       const latest = await api('admin');
       if (latest.revision !== snapshot.revision) throw Error('Catalogue changed during backup. Refresh and retry.');
-      return {version:2, exportedAt:new Date().toISOString(), categories:snapshot.categories, exams};
+      const questionBank = await api('admin?questionBank=1');
+      return {version:2, exportedAt:new Date().toISOString(), categories:snapshot.categories, exams, questionBank};
     }
   };
 }

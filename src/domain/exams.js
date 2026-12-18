@@ -4,8 +4,8 @@ import {languageTag, validateLanguage} from './translations.js';
 
 export const SCHEMA_VERSION = '1.0';
 
-export function parseJSON(text) {
-  if (text.length > 10_000_000) throw Error('File is too large (10 MB limit).');
+export function parseJSON(text, maxLength = 10_000_000) {
+  if (text.length > maxLength) throw Error('File is too large (10 MB limit).');
   return JSON.parse(text.replace(/^\uFEFF/, '').trim().replace(/^```(?:json)?\s*\n/i, '').replace(/\n```\s*$/, ''));
 }
 

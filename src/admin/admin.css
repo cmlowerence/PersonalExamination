@@ -65,3 +65,12 @@ button[aria-busy=true] { cursor: wait; }
 @media (max-width: 420px) {
   #exam-form .actions > button { flex-grow: 1; }
 }
+
+#bank-question-form { margin-block:1rem; border-block:1px solid var(--border); padding-block:1rem; }
+.bank-option + .bank-option { margin-top:.85rem; border-top:1px solid var(--border); }
+.bank-row, .bank-source-list, .builder-order { overflow-wrap:anywhere; }
+.bank-source-list, .builder-order { max-height:28rem; overflow:auto; margin-block:.6rem; }
+.builder-order { padding-inline-start:1.6rem; }
+.builder-order > li { padding:.6rem .35rem; border-top:1px solid var(--border); }
+.builder-order p { margin:0; }
+.builder-order .actions { margin-top:.35rem; }

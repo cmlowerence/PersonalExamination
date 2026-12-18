@@ -5,6 +5,7 @@ import {btn, data, esc, heading} from '../../browser/components/html.js';
 import {examCardHTML, practiceBadge} from '../../browser/components/exam-card.js';
 import {statCards} from '../../browser/components/stats.js';
 import {clock} from '../../browser/format.js';
+import {progressPanel} from './progress.js';
 import {printButtons} from './print.js';
 
 function attemptsFor(db, exam) {
@@ -32,7 +33,7 @@ function examCard(db, e){
   });
 }
 
-export function dashboardView(db){
+export function dashboardView(db,filters){
   const completed = db.attempts.filter(a => a.finishedAt !== null).length;
   return `${heading('Study workspace','My dashboard','Your exams, practice sessions and recent results in one place.')}
     <div class="stats dashboard-stats">
@@ -42,6 +43,7 @@ export function dashboardView(db){
         {label:'In progress', value:db.attempts.length - completed, id:'dashboard-in-progress'}
       ])}
     </div>
+    ${progressPanel(db,filters)}
     <div class="section-head"><h2>Recent examinations</h2>${btn('View library','nav',data('page','library'))}</div>
     <p class="muted" id="recent-status" role="status">Checking publication status…</p>
     <div class="card-grid" id="recent-exams">${recentCards(db, recentExams(db.exams))}</div>

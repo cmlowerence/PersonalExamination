@@ -393,7 +393,10 @@ test('admin topics, exam overview and targeted notebook practice work together',
   await card.getByRole('button',{name:'Start test'}).click();
   await expect(page.getByRole('heading',{name:feeder.title,level:1})).toBeVisible();
   await expect(page.getByText(feeder.description,{exact:true})).toBeVisible();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('personal-exam-v1')).attempts.length)).toBe(0);
+  expect(await page.evaluate(async () => {
+    const {openLocalStore} = await import('/src/public/local-store.js');
+    return (await openLocalStore()).data.attempts.length;
+  })).toBe(0);
   await expect(page.getByRole('timer')).toHaveCount(0);
   await checkLayout(page);
   await page.getByRole('button',{name:'Start practice'}).click();
@@ -459,7 +462,206 @@ test('the exam overview checks an admin toggle again before starting Practice', 
   await practice.click();
   await expect(page.getByRole('alert')).toContainText('Practice is unavailable');
   await expect(practice).toHaveCount(0);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('personal-exam-v1')).attempts.length)).toBe(0);
+  expect(await page.evaluate(async () => {
+    const {openLocalStore} = await import('/src/public/local-store.js');
+    return (await openLocalStore()).data.attempts.length;
+  })).toBe(0);
   await page.getByRole('button',{name:'Start test',exact:true}).click();
   await expect(page.getByRole('timer',{name:'Time remaining'})).toBeVisible();
+});
+
+test('question bank assembles a bilingual 150-question paper and preserves published answers', async ({page, portal}) => {
+  test.setTimeout(90_000);
+  const headers = {Origin:portal.url,'X-PE-Request':'1'};
+  const post = async (endpoint,data) => {
+    const response = await page.request.post(portal.url + '/api/' + endpoint,{headers,data});
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  await post('login',{username:'admin',password:portal.password});
+  const bankURL = '/api/admin?questionBank=1';
+  expect((await fetch(portal.url + bankURL)).status).toBe(401);
+  const category = await post('admin',{action:'saveCategory',catalogueRevision:0,name:'TGT',parentId:null,order:0});
+  const source = sampleExam();
+  const template = source.questions[0];
+  source.title = 'Bilingual source';
+  source.questions = Array.from({length:150}, (_,index) => ({
+    ...template,id:`source-${index}`,question:`Item ${index+1}. ${template.question}`,
+    section:index < 75 ? 'Section A' : 'Section B',difficulty:'moderate'
+  }));
+  await post('admin',{action:'saveExam',catalogueRevision:category.catalogue.revision,
+    categoryId:category.id,type:'mock_test',status:'draft',exam:source});
+
+  await page.goto(portal.url + '/admin/');
+  await page.getByRole('tab',{name:'Question bank'}).click();
+  await page.getByText('Copy questions from an exam',{exact:true}).click();
+  await page.getByLabel('Source examination').selectOption({label:source.title});
+  await page.getByRole('button',{name:'Select all source questions'}).click();
+  await page.getByRole('button',{name:'Copy selected questions'}).click();
+  await expect(page.locator('#bank-status')).toHaveText('150 of 150 questions · 0 selected');
+  await page.getByRole('combobox',{name:'Difficulty',exact:true}).selectOption('hard');
+  await expect(page.locator('#bank-status')).toContainText('0 of 150');
+  await page.getByRole('combobox',{name:'Difficulty',exact:true}).selectOption('moderate');
+  await page.getByRole('button',{name:'Select visible'}).click();
+  await page.getByRole('button',{name:'Add selected to exam editor'}).click();
+  const editor = page.getByRole('tabpanel',{name:'Exam editor'});
+  await editor.getByLabel('Exam title',{exact:true}).fill('TGT bilingual mock');
+  await editor.getByLabel('Duration in minutes').fill('120');
+  await page.getByRole('combobox',{name:'Category',exact:true}).selectOption({label:'TGT'});
+  await page.getByRole('button',{name:'Move question 1 down',exact:true}).click();
+  await expect(page.getByText('Section A · 75 of 150 (50.0%)',{exact:true})).toBeVisible();
+  await expect(page.getByText('Section B · 75 of 150 (50.0%)',{exact:true})).toBeVisible();
+  await checkLayout(page);
+  await page.getByRole('button',{name:'Publish exam',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Publish exam',exact:true}).click();
+  await expect(page.locator('#editor-title')).toHaveText('Editing TGT bilingual mock');
+
+  const {exams:[published]} = await (await page.request.get(portal.url + '/api/catalogue')).json();
+  const examURL = `${portal.url}/api/exam?id=${published.id}&revision=${published.revision}`;
+  const {exam:before} = await (await page.request.get(examURL)).json();
+  expect(before.durationMinutes).toBe(120);
+  expect(before.questions).toHaveLength(150);
+  expect(before.questions[0].question).toMatch(/^Item 2\./);
+  expect(before.questions[1].translations.hi).toEqual(template.translations.hi);
+
+  await page.getByRole('tab',{name:'Question bank'}).click();
+  await page.getByLabel('Search questions').fill('Item 1.');
+  await page.getByRole('button',{name:'Edit question',exact:true}).click();
+  const form = page.locator('#bank-question-form');
+  await expect(form.getByRole('textbox',{name:'Translated question',exact:true})).toHaveValue(template.translations.hi.question);
+  await form.getByRole('radio',{name:'Option 1 is correct'}).check();
+  await form.getByRole('textbox',{name:'Answer explanation',exact:true}).fill('Updated answer explanation.');
+  await form.getByRole('button',{name:'Save question'}).click();
+  await expect(form).toBeHidden();
+  const {questions} = await (await page.request.get(portal.url + bankURL)).json();
+  expect(questions.find(question => question.id === before.questions[1].id).correctAnswers).toEqual([template.options[0].id]);
+  const {exam:after} = await (await page.request.get(examURL)).json();
+  expect(after).toEqual(before);
+
+  await page.getByRole('button',{name:'New question',exact:true}).click();
+  await form.getByLabel('Section',{exact:true}).fill('Mathematics');
+  await form.getByRole('combobox',{name:'Question type',exact:true}).selectOption('integer');
+  await form.getByRole('textbox',{name:'Question',exact:true}).fill('What is $-2-3$?');
+  await form.getByLabel('Correct value').fill('-5');
+  await form.getByRole('textbox',{name:'Answer explanation',exact:true}).fill('Subtracting three from negative two gives negative five.');
+  await form.getByLabel('Override exam marking for this question').check();
+  await form.getByLabel('Incorrect deduction').fill('0.5');
+  await form.getByRole('button',{name:'Save question'}).click();
+  await expect(form).toBeHidden();
+  const bank = await (await page.request.get(portal.url + bankURL)).json();
+  expect(bank.questions.at(-1)).toMatchObject({section:'Mathematics',type:'integer',correctValue:-5,marking:{incorrect:-0.5}});
+});
+
+test('upgrades a live v1 library and separates Study progress by mode while offline', async ({page, context, portal}) => {
+  test.setTimeout(60_000);
+  const {createAttempt} = await import('../../src/domain/attempts.js');
+  const exam = sampleExam();
+  const correct = exam.questions[0].correctAnswers;
+  const examId = exam.id;
+  exam.durationMinutes = 10;
+  const now = Date.now();
+  const testAttempt = createAttempt(exam,{now:now - 120_000});
+  delete testAttempt.mode;
+  testAttempt.finishedAt = now - 60_000;
+  testAttempt.answers[exam.questions[0].id] = correct;
+  const drill = createAttempt(exam,{mode:'practice',subset:[exam.questions[0].id],now:now - 50_000});
+  drill.finishedAt = now - 40_000;
+  drill.answers[exam.questions[0].id] = [exam.questions[0].options.find(option => !correct.includes(option.id)).id];
+  const active = createAttempt(exam,{now:now - 30_000});
+  active.answers[exam.questions[0].id] = correct;
+  const library = {version:1,theme:'dark',exams:[exam],attempts:[testAttempt,drill,active]};
+
+  await page.clock.setFixedTime(now);
+  await page.addInitScript(data => {
+    if (!sessionStorage.getItem('legacy-seeded')) {
+      localStorage.setItem('personal-exam-v1', JSON.stringify(data));
+      sessionStorage.setItem('legacy-seeded','1');
+    }
+  },library);
+  await page.goto(portal.url + '/#exam/' + active.id);
+  await expect(page.locator('#answered-count')).toHaveText('1 of 5 answered');
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await expect(page.locator('#timer')).toHaveText('00:09:30');
+  expect(await page.evaluate(() => localStorage.getItem('personal-exam-v1'))).toBeNull();
+  const stored = await page.evaluate(async () => {
+    const {openLocalStore} = await import('/src/public/local-store.js');
+    return (await openLocalStore()).data;
+  });
+  expect(stored.attempts).toEqual(library.attempts);
+
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise(resolve =>
+      navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));
+  });
+  await page.getByRole('button',{name:'Save & exit'}).click();
+  await expect(page).toHaveURL(new RegExp('#detail/' + examId + '$'));
+  await context.setOffline(true);
+  await page.reload();
+  await navigate(page,'My dashboard');
+  const progress = page.getByRole('region',{name:'Study progress'});
+  await expect(progress.getByText(/1 correct · 0 incorrect · 4 skipped/)).toBeVisible();
+  await expect(progress.getByText('100%',{exact:true})).toBeVisible();
+  await progress.getByRole('combobox',{name:'Attempt mode',exact:true}).selectOption('practice');
+  await expect(progress.getByText('-0.25 / 1',{exact:true})).toBeVisible();
+  await expect(progress.getByText('0%',{exact:true})).toBeVisible();
+  await checkLayout(page);
+  await checkAccessibility(page);
+  await progress.getByRole('button',{name:'Review mistakes',exact:true}).click();
+  await expect(page.getByLabel('Search topics')).toHaveValue(exam.questions[0].topic);
+  await checkLayout(page);
+  await checkAccessibility(page);
+
+  await navigate(page,'Settings');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export full backup'}).click();
+  const exported = JSON.parse(readFileSync(await (await download).path(),'utf8'));
+  expect(exported.attempts.map(attempt => attempt.id)).toEqual(library.attempts.map(attempt => attempt.id));
+  expect(exported.attempts.at(-1).deadline).toBe(active.deadline);
+  await page.getByLabel('Restore backup').setInputFiles({
+    name:'legacy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(library))
+  });
+  await page.getByRole('dialog').getByRole('button',{name:'Restore backup'}).click();
+  await expect(page.getByText('Backup restored.',{exact:true})).toBeVisible();
+  await page.goto(portal.url + '/#exam/' + active.id);
+  await expect(page.locator('#answered-count')).toHaveText('1 of 5 answered');
+  await page.getByRole('radio',{name:/15 April 1948/}).check();
+  await page.getByRole('button',{name:'Submit examination',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Submit exam',exact:true}).click();
+  await expect(page.getByText('Test results',{exact:true})).toBeVisible();
+  await navigate(page,'My dashboard');
+  await progress.getByRole('combobox',{name:'Attempt mode',exact:true}).selectOption('practice');
+  await progress.getByRole('button',{name:'Practice mistakes',exact:true}).click();
+  await expect(page.locator('#answered-count')).toHaveText('0 of 1 answered');
+  await expect(page.getByRole('timer',{name:'Time elapsed'})).toBeVisible();
+});
+
+test('failed IndexedDB migration keeps the original library recoverable', async ({page, portal}) => {
+  const raw = JSON.stringify({version:1,exams:[],attempts:[{id:'orphan'}],theme:'dark'});
+  await page.addInitScript(value => localStorage.setItem('personal-exam-v1',value),raw);
+  await page.goto(portal.url);
+  await expect(page.getByRole('heading',{name:'Cannot open local data'})).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('personal-exam-v1'))).toBe(raw);
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download original stored data'}).click();
+  expect(readFileSync(await (await pending).path(),'utf8')).toBe(raw);
+});
+
+test('stale IndexedDB writers cannot overwrite a newer update', async ({page, portal}) => {
+  await page.goto(portal.url);
+  await expect(page.getByRole('heading',{name:'No public exams yet'})).toBeVisible();
+  const outcome = await page.evaluate(async () => {
+    const {openLocalStore} = await import('/src/public/local-store.js');
+    const first = await openLocalStore();
+    const second = await openLocalStore();
+    await first.update(db => { db.theme = 'dark'; },[]);
+    try {
+      await second.update(db => { db.theme = 'light'; },[]);
+      return 'unexpected write';
+    } catch (error) {
+      await second.reload();
+      return {message:error.message,theme:second.data.theme};
+    }
+  });
+  expect(outcome).toMatchObject({message:expect.stringContaining('Data changed in another tab'),theme:'dark'});
 });

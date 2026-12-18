@@ -88,3 +88,11 @@
 .history { border-bottom: 1px solid var(--border); padding-block: 14px; }
 .history:last-child { border-bottom: 0; }
 .history > div { flex: 1; min-width: min(100%, 158px); }
+
+.progress-list {list-style:none; padding:0; margin:0 0 1rem}
+.progress-row {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.35rem .75rem; align-items:start; padding:.65rem 0; border-top:1px solid var(--border); overflow-wrap:anywhere}
+.progress-row > .actions, .progress-row > button {grid-column:1 / -1; justify-self:start; margin:0}
+@media (min-width:700px) {
+  .progress-row {grid-template-columns:minmax(0,1fr) auto minmax(8rem,auto)}
+  .progress-row > .actions, .progress-row > button {grid-column:auto; justify-self:end}
+}

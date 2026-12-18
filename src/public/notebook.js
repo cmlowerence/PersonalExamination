@@ -6,6 +6,13 @@ export function mountNotebook({root, store, begin, refreshPractice, math}) {
   const filters = {term:'',exam:'',status:''};
   let lastDB, topics;
 
+  function focusTopic({exam,topic}) {
+    refreshTopics();
+    filters.exam = exam;
+    filters.term = topics.find(group => group.key === topic)?.label ?? topic;
+    filters.status = '';
+  }
+
   function refreshTopics() {
     if (lastDB === store.data) return;
     lastDB = store.data;
@@ -30,23 +37,27 @@ export function mountNotebook({root, store, begin, refreshPractice, math}) {
       refreshTopics();
       return notebookView(topics,filterNotebook(topics,filters),store.data.attempts,filters);
     },
-    async practice({exam,topic}, source) {
+    focusTopic,
+    async practice({exam,topic}, source, useNotebookFilters = true) {
       source.disabled = true;
       try {
         await refreshPractice(exam);
         if (!source.isConnected) return;
         refreshTopics();
         if (!canPractice(store.exam(exam))) {
-          root.querySelector('#notebook-list').innerHTML = notebookList(filterNotebook(topics,filters),store.data.attempts);
-          math.render();
+          const list = root.querySelector('#notebook-list');
+          if (list) {
+            list.innerHTML = notebookList(filterNotebook(topics,filters),store.data.attempts);
+            math.render();
+          }
           throw Error('Practice is unavailable for this exam. You can still review your answers.');
         }
-        const group = filterNotebook(topics,filters).find(item => item.key === topic);
+        const group = (useNotebookFilters ? filterNotebook(topics,filters) : topics).find(item => item.key === topic);
         const subset = group?.items.filter(entry => entry.exam.id === exam).map(entry => entry.question.id);
         if (!subset?.length) throw Error('There are no matching questions to practice.');
-        begin(exam,{subset,mode:'practice'});
+        await begin(exam,{subset,mode:'practice'});
       } catch (error) {
-        if (root.querySelector('#notebook-list')) throw error;
+        if (source.isConnected) throw error;
       } finally { source.disabled = false; }
     }
   };

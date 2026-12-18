@@ -1,4 +1,4 @@
-import {STORAGE} from '../domain/backup.js';
+import {readLocalTheme} from '../public/local-store.js';
 import {downloadJSON} from '../browser/files.js';
 import {mountTabs} from '../browser/components/tabs.js';
 import {mountPrompt} from '../browser/components/prompt.js';
@@ -8,15 +8,19 @@ import {mountCategories} from './categories.js';
 import {mountEditor} from './editor.js';
 import {mountExamList} from './exams.js';
 import {mountDraftImport} from './imports.js';
+import {mountQuestionBank} from './question-bank.js';
+import {bankPanel} from './views/question-bank.js';
 import {mountSession} from './session.js';
 import {categoryPanel, editorPanel, examListPanel, promptPanel} from './views/panels.js';
 import {actionButton, renderStats} from './views/workspace.js';
 
 const byId = id => document.getElementById(id);
 const panels = byId('admin-panels');
-panels.innerHTML = categoryPanel() + editorPanel() + examListPanel() + promptPanel();
+panels.innerHTML = categoryPanel() + editorPanel() + examListPanel() + bankPanel() + promptPanel();
 const workspace = byId('workspace');
-const selectTab = mountTabs(byId('admin-tabs'));
+const selectTab = mountTabs(byId('admin-tabs'), id => {
+  if (id === 'tab-bank') run(bank.ensure,{title:'Couldn’t load the question bank'});
+});
 let busy = false;
 
 const catalogue = createCatalogue(() => {
@@ -24,6 +28,7 @@ const catalogue = createCatalogue(() => {
   editor.fillCategories();
   drafts.fillCategories();
   exams.render();
+  bank.fillSources();
   renderStats(byId('admin-stats'), catalogue.state.exams);
 });
 
@@ -65,6 +70,12 @@ const exams = mountExamList({
   catalogue, editor, action, save
 });
 const drafts = mountDraftImport({form:byId('draft-import-form'), catalogue, run, onImported:exams.showImported});
+const bank = mountQuestionBank({root:byId('view-bank'),catalogue,editor,run});
+onClick('open-question-bank', async () => {
+  selectTab('tab-bank');
+  await bank.ensure();
+  byId('bank-search').focus();
+});
 const prompt = mountPrompt(byId('view-prompt'),run,'../exam.schema.json');
 prompt.reset();
 const session = mountSession({
@@ -77,12 +88,14 @@ const session = mountSession({
     categories.reset();
     drafts.reset();
     exams.reset();
+    bank.reset();
     prompt.reset();
   }
 });
 
 onClick('refresh', async () => {
   await catalogue.refresh();
+  if (byId('tab-bank').getAttribute('aria-selected') === 'true') await bank.refresh();
   notify('Catalogue refreshed.');
 });
 onClick('backup', async () => {
@@ -90,8 +103,8 @@ onClick('backup', async () => {
   notify('Catalogue and examination JSON backup exported.');
 });
 
-try {
-  document.documentElement.dataset.theme = JSON.parse(localStorage.getItem(STORAGE) || '{}').theme === 'dark' ? 'dark' : 'light';
-} catch {}
+readLocalTheme().then(theme => {
+  document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+}).catch(() => {});
 
 session.restore();
