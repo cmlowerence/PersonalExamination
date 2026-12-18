@@ -1,3 +1,4 @@
+import {sectionCounts} from './builder.js';
 import {element} from '../../browser/dom.js';
 import {groupByTopic} from '../../domain/notebook.js';
 import {examLanguages} from '../../domain/translations.js';
@@ -10,6 +11,13 @@ export function examPreview(exam) {
   box.append(element('strong', `${exam.title} · ${exam.questions.length} questions`),
     element('p', `Marking: +${exam.marking.correct}, ${exam.marking.incorrect} wrong, ${exam.marking.unattempted} skipped`));
   if (exam.description) box.append(element('p',exam.description));
+  const sectionCoverage = element('details');
+  const sections = element('ul',undefined,'admin-topic-list');
+  for (const [section,count] of sectionCounts(exam.questions)) {
+    sections.append(element('li',`${section} · ${count} of ${exam.questions.length} (${(100 * count / exam.questions.length).toFixed(1)}%)`));
+  }
+  sectionCoverage.append(element('summary','Section coverage'),sections);
+  box.append(sectionCoverage);
   const coverage = element('details');
   const list = element('ul',undefined,'admin-topic-list');
   const groups = groupByTopic(exam.questions,question => question);

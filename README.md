@@ -1,4 +1,4 @@
-# Personal Exam v1.2.4
+# Personal Exam v1.3.0
 
 A free-to-browse examination portal and private exam player. One admin publishes JSON feeders, and visitors can take exams without an account. Attempt data stays in the visitor's browser. This release accepts existing v1.0 exam JSON and local backups.
 
@@ -9,6 +9,12 @@ A free-to-browse examination portal and private exam player. One admin publishes
 - **Practice** has no deadline. After entering a valid response, use **Check answer** to see the result and available explanations. You can revise your response and check it again. Submitting either mode saves the score and identifies the mode in attempt history.
 - Published exams start with Test mode. Select **Allow Practice mode** in the admin editor and save the card details to add a **Practice available** badge and a separate start button. Personal imports offer both modes. Saved public copies carry their last known setting and can be used offline. The app checks the current setting when starting an online Practice attempt for a still-published copy of the same revision.
 - Finish an in-progress attempt before starting another mode for the same exam. Attempts created before v1.2.3 appear as Test attempts.
+
+## Study progress
+
+Open **My dashboard → Study progress** to view score history and topic accuracy. Choose **Test** or **Practice** and optionally select an exam. Each completed attempt contributes only the questions it included. Accuracy is correct answers divided by answered questions. The correct, incorrect and skipped counts appear alongside it. Lower-accuracy topics appear first.
+
+Where the mistake notebook still has entries, **Review mistakes** opens the relevant exam and topic. **Practice mistakes** starts an untimed drill for eligible exams, using the same Practice permission as the notebook. Progress is calculated from saved attempts and works offline.
 
 ## Mistake notebook
 
@@ -45,13 +51,13 @@ Use `npm run build` to produce `dist/` for static hosting. The build generates `
 
 ## Local development (no cloud account required)
 
-`npm start` launches http://localhost:4173/ and logs a temporary admin password for username `admin`. Open http://localhost:4173/admin/index.html to log in. The local server uses an **in-memory simulation**, not Blob, and resets its catalogue when restarted. It does not send any local test data to Vercel. Visitor attempts use normal browser storage. Use `PORT` to choose a different port if occupied. Local HTTP uses a non-Secure session cookie; cloud deployments always use Secure cookies.
+`npm start` launches http://localhost:4173/ and logs a temporary admin password for username `admin`. Open http://localhost:4173/admin/index.html to log in. The local server uses an **in-memory simulation** of Blob. Its catalogue and question bank reset when restarted. It does not send any local test data to Vercel. Visitor attempts use normal browser storage. Use `PORT` to choose a different port if occupied. Local HTTP uses a non-Secure session cookie; cloud deployments always use Secure cookies.
 
 ## Browser tests
 
 With Node 22, run `npm ci`, `npx playwright install chromium`, then `npm run test:ui`.
-The suite starts an isolated in-memory portal and checks the catalogue, admin publishing,
-offline practice, keyboard navigation and automated accessibility at phone, tablet and desktop sizes.
+The suite starts an isolated in-memory portal and checks bank-to-exam publishing, legacy library migration,
+offline progress and practice, keyboard navigation and automated accessibility at phone, tablet and desktop sizes.
 Use `npm test` for the engine and portal tests and `npm run build` for the static frontend.
 
 ## Configure Vercel (once)
@@ -69,8 +75,16 @@ Use `npm test` for the engine and portal tests and `npm run build` for the stati
 - Use the admin AI prompt and default marking controls with a deduction of `0.25` and check for `-0.25` in the output. Import two feeders as drafts and check that both appear in the chosen category.
 - Enable Practice for a published exam and check the badge and start button. In Practice, check and revise an answer, save and resume, then submit. Start a Test attempt and check that the configured timer and post-submission review work.
 - Start sample exam from public catalogue, answer, refresh, submit, check explanations, and retry. Use My tests and My dashboard to revisit saved exams. Edit published content in admin; the new version downloads with a different local ID, leaving earlier history unchanged. Unpublish and confirm it disappears for new visitors; existing local copies still work.
-- Check logout; test private admin endpoints in an incognito session (401). Check that cross-origin POSTs return 403. Test category deletion only when empty. Download the admin catalogue backup and verify it includes all exam JSON. Test offline attempts after the PWA has installed. Confirm the admin and API are never served from service-worker caches.
-- Verify old production V1 exams and attempts remain on the same origin after merging, then force-refresh if an old service worker serves V1. To clear only PWA caches use DevTools Application → Service Workers → Unregister and Cache Storage → remove `personal-exam-shell-*`; **do not clear LocalStorage or all site data**.
+- Check logout; test private admin endpoints in an incognito session (401). Check that cross-origin POSTs return 403. Test category deletion only when empty. Download the admin catalogue backup and verify it includes exam JSON and the question bank. Test offline attempts after the PWA has installed. Confirm the admin and API are never served from service-worker caches.
+- Verify old production V1 exams and attempts remain on the same origin after merging, then force-refresh if an old service worker serves V1. To clear only PWA caches use DevTools Application → Service Workers → Unregister and Cache Storage → remove `personal-exam-shell-*`; Keep LocalStorage and IndexedDB intact.
+
+## Question bank and exam builder
+
+1. In Administration, open **Question bank**. Create a question with the visual form or select questions from an existing exam under **Copy questions from an exam**. The form supports all feeder question types, passages, language locks, translations, option explanations and optional marking overrides.
+2. Search or filter by section, topic and difficulty. Select questions and choose **Add selected to exam editor**. This adds copies to the current draft in bank order. When the exam editor is empty, it starts a new exam. Questions without overrides use the destination exam's default marking.
+3. Open **Exam builder** to set the title, duration, default language and description, reorder questions, and review the number and percentage of questions in each section. Select a category, preview the answer key, then save the draft or publish. The JSON editor remains available for direct editing and imports.
+
+Changes in the question bank apply to future copies. Drafts and published revisions contain their own copies of each question. The bank uses the existing private Vercel Blob store and admin session and can hold up to 3.5 MB of question data. The catalogue backup export includes the bank.
 
 ## Publishing workflow
 
@@ -82,13 +96,13 @@ Create a category (optionally a subcategory) → New exam → paste JSON or choo
 
 ## Design and limitations
 
-- The v1.0 feeder schema and local storage key remain compatible. Existing exam data stays on the same origin. Preview origins have independent LocalStorage. LocalStorage quota still limits saved visitor exams. Export visitor backups periodically.
+- Visitor exams, attempts and theme are stored in IndexedDB. On first open, v1.3 validates and migrates existing `personal-exam-v1` LocalStorage data on the same origin. The original is available for recovery if migration fails. Timed attempts keep their deadlines and the v1 backup format remains compatible. Browser storage quotas still apply. Preview origins have separate data.
 - All Blob data is private. Server APIs expose only published metadata/content; they check publication status before returning JSON. Client-side grading necessarily exposes answer keys to visitors who inspect downloaded JSON. Not for official proctored exams.
 - Each catalogue edit uses optimistic concurrency and private Blob ETag conditional writes. Each exam revision is immutable. Removing an exam hides it from the catalogue and public API; its old physical Blob revisions remain for recovery and can consume storage. Manually clean unreferenced revisions in the Vercel Storage dashboard after backing up; do not delete active paths. A conflicting upload may leave an orphaned revision. Previously saved public copies cannot be remotely revoked.
 - Admin login uses scrypt, signed eight-hour HttpOnly SameSite=Strict Secure cookies (except localhost), origin and custom-header checks, server-side admin authorization, and a warm-instance throttle. Logout clears the browser cookie; a stolen token remains valid until expiry or credential/secret rotation. Vercel WAF is needed for cross-instance throttling.
 - One administrator, no analytics/visitor authentication, no user accounts or AI API. Public content downloads only on demand; no per-question API requests. Catalogue and exam requests are uncached at HTTP level for fresh publication state; they count toward Blob and Function usage. Hobby is intended for personal non-commercial usage and free only within included limits.
 - Server request limit 3.5 MB (Vercel's function payload cap is larger). Browser private JSON importer retains its V1 size limit. Text-only quiz feeders are supported, math rendering is preserved.
-- Admin preview uses plain text for JSON content (no untrusted HTML). Math renders in the actual examination player. Admin edit is a JSON editor, not a separate visual per-question form.
+- Admin preview displays question content as plain text. The examination player renders supported math expressions.
 
 ## Useful commands
 

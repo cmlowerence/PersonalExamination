@@ -51,8 +51,8 @@ export function mountReviews({root, store, render, navigate, math}) {
     },
     actions:{
       review: ({attempt}) => navigate('results',attempt),
-      'review-question'({attempt,question}) {
-        navigate('results',attempt);
+      async 'review-question'({attempt,question}) {
+        await navigate('results',attempt);
         selectTab('answers-tab');
         document.getElementById(`review-${question}`)?.focus();
       },

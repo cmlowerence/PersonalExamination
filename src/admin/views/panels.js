@@ -1,4 +1,5 @@
 import {examTypes} from '../../domain/exam-types.js';
+import {builderPanel} from './builder.js';
 import {deductionField} from '../../browser/components/deduction-field.js';
 
 const examTypeOptions = Object.entries(examTypes).map(([value,title]) => `<option value="${value}">${title}</option>`).join('');
@@ -40,6 +41,7 @@ export function editorPanel() {
       <p class="muted">Practice adds an untimed option to the start screen and enables topic drills in the mistake notebook.</p>
       <button id="save-card" class="secondary" type="button" hidden>Save card details</button>
     </fieldset>
+    ${builderPanel()}
     <label>Upload JSON file<input id="exam-file" type="file" accept=".json,.txt,application/json"></label>
     <label>Examination JSON<textarea id="exam-json" rows="14" class="code" required spellcheck="false"></textarea></label>
     <details class="draft-import topic-settings">

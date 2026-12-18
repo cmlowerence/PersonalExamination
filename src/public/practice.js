@@ -5,19 +5,20 @@ import {confirmationOpen, confirmAction, notify} from '../browser/components/fee
 
 export function createPractice({store, route, navigate, showTime, onExpire}) {
   let checkpoint;
-  let timerError;
+  let timerError, ticking;
   const current = () => route().page === 'exam' ? store.attempt(route().id) : undefined;
   const updateAttempt = (db,id) => db.attempts.find(a => a.id === id);
 
-  function update(change, now = Date.now()) {
-    store.update(db => {
-      if (checkpoint) {
-        const attempt = updateAttempt(db,checkpoint.attempt);
-        if (attempt) recordQuestionTime(attempt,checkpoint.question,checkpoint.from,now);
+  async function update(change, now = Date.now()) {
+    const active = checkpoint;
+    await store.update(db => {
+      if (active) {
+        const attempt = updateAttempt(db,active.attempt);
+        if (attempt) recordQuestionTime(attempt,active.question,active.from,now);
       }
       change(db);
-    });
-    if (checkpoint) checkpoint.from = Math.max(checkpoint.from,now);
+    },['attempts']);
+    if (active) active.from = Math.max(active.from,now);
   }
 
   function sync() {
@@ -31,68 +32,77 @@ export function createPractice({store, route, navigate, showTime, onExpire}) {
 
   function pause() {
     if (!checkpoint) return;
-    try {
-      if (store.attempt(checkpoint.attempt)?.finishedAt === null && Date.now() > checkpoint.from) update(() => {});
-    } finally {
-      checkpoint = undefined;
-    }
+    const saved = store.attempt(checkpoint.attempt)?.finishedAt === null && Date.now() > checkpoint.from
+      ? update(() => {}) : undefined;
+    checkpoint = undefined;
+    return saved;
   }
 
   function resume(id) {
     const attempt = store.attempt(id);
     if (!attempt) throw Error('Attempt not found.');
-    navigate(attempt.finishedAt === null ? 'exam' : 'results',id);
+    return navigate(attempt.finishedAt === null ? 'exam' : 'results',id);
   }
 
-  function begin(examId, {subset = null, mode = 'test'} = {}) {
+  async function begin(examId, {subset = null, mode = 'test'} = {}) {
     const exam = store.exam(examId);
     if (!exam) throw Error('Exam not found.');
     const existing = store.data.attempts.find(a => a.examId === examId && a.finishedAt === null);
     if (existing) {
       if (subset) throw Error('Finish the existing attempt before starting a new one.');
-      resume(existing.id);
+      await resume(existing.id);
       if (mode !== attemptMode(existing)) notify(`Resumed your in-progress ${attemptModeLabel(existing).toLowerCase()} attempt.`);
       return;
     }
     const attempt = createAttempt(exam,{subset,mode});
-    store.update(db => db.attempts.push(attempt));
-    resume(attempt.id);
+    await store.update(db => {
+      if (db.attempts.some(a => a.examId === examId && a.finishedAt === null)) throw Error('An attempt is already in progress.');
+      db.attempts.push(attempt);
+    },['attempts']);
+    await resume(attempt.id);
   }
 
-  function tick() {
-    if (store.error) return;
+  async function tick() {
+    if (store.error || ticking) return;
+    ticking = true;
     const now = Date.now();
     try {
       const expired = expiredAttempts(store.data,now);
       if (expired.length) {
-        update(db => expire(db,now),now);
-        onExpire(expired);
+        await update(db => expire(db,now),now);
+        await onExpire(expired);
       }
       const attempt = current();
       if (attempt) showTime(attempt.deadline === null ? now - attempt.startedAt : attempt.deadline - now);
-      if (checkpoint && now - checkpoint.from >= 10_000) update(() => {},now);
+      if (checkpoint && now - checkpoint.from >= 10_000) await update(() => {},now);
       timerError = null;
     } catch (error) {
       if (timerError !== error.message) notify(error.message,{error:true});
       timerError = error.message;
-    }
+    } finally { ticking = false; }
   }
 
   function liveAttempt() {
     const attempt = current();
     if (!attempt || attempt.finishedAt !== null) return null;
     if (attempt.deadline !== null && Date.now() >= attempt.deadline) {
-      tick();
+      void tick();
       return null;
     }
     return attempt;
   }
 
-  function edit(change) {
+  async function edit(change) {
     const attempt = liveAttempt();
     if (!attempt) return false;
-    update(db => change(updateAttempt(db,attempt.id)));
-    return true;
+    let updated = false;
+    await update(db => {
+      const saved = updateAttempt(db,attempt.id);
+      if (saved?.finishedAt !== null || (saved.deadline !== null && Date.now() >= saved.deadline)) return;
+      change(saved);
+      updated = true;
+    });
+    return updated;
   }
 
   async function submit() {
@@ -100,7 +110,8 @@ export function createPractice({store, route, navigate, showTime, onExpire}) {
     if (!attempt) return;
     const skipped = attempt.order.filter(id => !answered(attempt.answers[id])).length;
     const unanswered = skipped === 1 ? '1 question is unanswered.' : `${skipped} questions are unanswered.`;
-    pause();
+    await pause();
+    if (!liveAttempt() || current()?.id !== attempt.id) return;
     const confirmed = await confirmAction({
       title:'Submit examination?', message:`${unanswered} Submission finalizes this attempt.`, label:'Submit exam'
     });
@@ -110,8 +121,8 @@ export function createPractice({store, route, navigate, showTime, onExpire}) {
     }
     const ongoing = current();
     if (ongoing?.id !== attempt.id || ongoing.finishedAt !== null) return;
-    update(db => finish(updateAttempt(db,attempt.id)));
-    navigate('results',attempt.id);
+    await update(db => finish(updateAttempt(db,attempt.id)));
+    await navigate('results',attempt.id);
     if (store.attempt(attempt.id).reason === 'timeout') notify('Time expired. Exam submitted.');
   }
 
@@ -144,7 +155,7 @@ export function createPractice({store, route, navigate, showTime, onExpire}) {
     setLanguage(code) { return edit(a => { a.language = code; }); },
     retry(id) {
       const a = store.attempt(id), exam = store.exam(a.examId);
-      begin(exam.id, {
+      return begin(exam.id, {
         subset:score(exam,a).rows.filter(row => row.status !== 'correct').map(row => row.q.id),
         mode:canPractice(exam) ? attemptMode(a) : 'test'
       });

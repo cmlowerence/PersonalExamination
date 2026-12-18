@@ -1,4 +1,3 @@
-import {STORAGE} from '../domain/backup.js';
 import {isPublicSnapshot, snapshotId} from '../domain/catalogue.js';
 import {expire, expiredAttempts} from '../domain/timing.js';
 import {cancelConfirmation, clearNotice, confirmationOpen, notify} from '../browser/components/feedback.js';
@@ -20,7 +19,7 @@ import {dashboardView, detailView, libraryView} from './views/library.js';
 import {settingsView, storageErrorView} from './views/transfer.js';
 
 const root = document.getElementById('app');
-const store = openLocalStore();
+const store = await openLocalStore();
 const math = createMathRenderer(root);
 let route = {page:'home'};
 let message = '';
@@ -43,10 +42,10 @@ const navigation = mountNavigation(root, () => route, () => !confirmationOpen())
 const practice = createPractice({
   store, route:() => route, navigate,
   showTime:ms => quiz.showTime(ms),
-  onExpire(expired) {
+  async onExpire(expired) {
     const attempt = practice.current();
     if (attempt?.finishedAt != null) {
-      navigate('results',attempt.id);
+      await navigate('results',attempt.id);
       notify('Time expired. Exam submitted.');
     } else if ((route.page === 'notebook' ||
       ['detail','prepare'].includes(route.page) && expired.some(a => a.examId === route.id)) && !confirmationOpen()) {
@@ -66,7 +65,7 @@ const prompt = mountPrompt(root,guard);
 
 const views = {
   home:homeView,
-  dashboard:() => dashboardView(store.data),
+  dashboard:() => dashboardView(store.data,library.study),
   library:() => libraryView(store.data),
   notebook:notebook.view,
   prepare:prepare.view,
@@ -117,8 +116,8 @@ function show(next) {
   }).catch(() => { /* Last saved settings remain available offline. */ });
 }
 
-function navigate(page,id) {
-  if (route.page === 'exam') practice.pause();
+async function navigate(page,id) {
+  if (route.page === 'exam') await practice.pause();
   cancelConfirmation();
   clearNotice();
   message = '';
@@ -132,6 +131,8 @@ const actions = {
   nav: ({page}) => navigate(page),
   detail: ({exam}) => navigate('detail',exam),
   'practice-topic': notebook.practice,
+  'study-notebook': props => { notebook.focusTopic(props); return navigate('notebook'); },
+  'study-practice': (props,source) => notebook.practice(props,source,false),
   ...prepare.actions, ...quiz.actions, ...reviews.actions, ...transfers.actions
 };
 root.addEventListener('click', event => {
@@ -145,7 +146,10 @@ root.addEventListener('click', event => {
   }
   const button = event.target.closest('[data-action]');
   if (button && !button.disabled && Object.hasOwn(actions,button.dataset.action)) {
-    guard(() => actions[button.dataset.action](button.dataset,button));
+    const work = () => {
+      if (button.isConnected) return actions[button.dataset.action](button.dataset,button);
+    };
+    guard(() => route.page === 'exam' ? quiz.queue(work) : work());
   }
 });
 
@@ -155,23 +159,24 @@ function restoreRoute() {
   show(next);
 }
 
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', () => guard(async () => {
   const next = parseRoute(location.hash);
   if (next.page === route.page && (!next.id || next.id === route.id)) return;
-  if (route.page === 'exam') guard(practice.pause);
   cancelConfirmation();
+  if (route.page === 'exam') await quiz.queue(practice.pause);
   clearNotice();
   message = '';
   restoreRoute();
   navigation.focusPage();
-});
-window.addEventListener('storage', event => {
-  if (event.key !== STORAGE && event.key !== null) return;
-  practice.resetClock();
-  quiz.reset();
-  cancelConfirmation();
+}));
+
+async function refreshLocalData() {
+  if (store.error) return;
   try {
-    store.reload();
+    if (!await store.reload()) return;
+    practice.resetClock();
+    quiz.reset();
+    cancelConfirmation();
     restoreRoute();
     notify('Local data updated from another tab.');
   } catch (error) {
@@ -179,20 +184,29 @@ window.addEventListener('storage', event => {
     render();
     notify(error.message,{error:true});
   }
-});
+}
+store.onChange(refreshLocalData);
 
 window.addEventListener('load',math.render);
 window.addEventListener('pageshow',practice.sync);
 window.addEventListener('pagehide',() => guard(practice.pause));
-window.addEventListener('focus',() => { if (route.page === 'dashboard') library.refreshRecent(); });
+window.addEventListener('focus',async () => {
+  await refreshLocalData();
+  if (route.page === 'dashboard') library.refreshRecent();
+});
 document.addEventListener('visibilitychange',() => {
   if (document.hidden) guard(practice.pause);
   else practice.sync();
   practice.tick();
 });
 if (!store.error && expiredAttempts(store.data).length) {
-  try { store.update(expire); }
-  catch (error) { store.reportError(error.message); }
+  try { await store.update(expire,['attempts']); }
+  catch (error) {
+    await guard(async () => {
+      await store.reload();
+      if (expiredAttempts(store.data).length) throw error;
+    });
+  }
 }
 restoreRoute();
 setInterval(practice.tick,500);

@@ -24,7 +24,7 @@ export function mountTransfer({root, store, navigate, render, guard, clearError}
   });
 
   async function importFile(input, file, token) {
-    if (file.size > 10_000_000) throw Error('File exceeds 10 MB.');
+    if (input.id === 'exam-file' && file.size > 10_000_000) throw Error('File exceeds 10 MB.');
     const text = await file.text();
     if (!input.isConnected || request !== token) return;
     if (input.id === 'exam-file') {
@@ -33,13 +33,13 @@ export function mountTransfer({root, store, navigate, render, guard, clearError}
       notify('File loaded. Validate or import it.');
       return;
     }
-    const next = validateDB(parseJSON(text));
+    const next = validateDB(parseJSON(text,Infinity));
     if (await confirmAction({
       title:'Restore this backup?', message:'This replaces all locally saved exams and attempts with the backup.',
       label:'Restore backup', destructive:true
     })) {
-      store.update(db => { Object.assign(db,next); expire(db); });
-      navigate('home');
+      await store.update(db => { Object.assign(db,next); expire(db); });
+      await navigate('home');
       notify('Backup restored.');
     }
   }
@@ -69,7 +69,7 @@ export function mountTransfer({root, store, navigate, render, guard, clearError}
         const text = await response.text();
         if (!source.isConnected) return;
         draft = text;
-        navigate('import');
+        await navigate('import');
         notify('Sample loaded. Validate or import it.');
       },
       validate() {
@@ -78,12 +78,15 @@ export function mountTransfer({root, store, navigate, render, guard, clearError}
         find('#validation').textContent = `Valid: ${exam.title} · ${exam.questions.length} questions`;
         notify('The examination JSON is valid.');
       },
-      import() {
+      async import() {
         const exam = readExam();
         if (store.exam(exam.id)) throw Error('An examination with this ID already exists. Change the exam ID or use the existing exam.');
-        store.update(db => db.exams.push(exam));
+        await store.update(db => {
+          if (db.exams.some(entry => entry.id === exam.id)) throw Error('An examination with this ID already exists.');
+          db.exams.push(exam);
+        },['exams']);
         draft = '';
-        navigate('detail',exam.id);
+        await navigate('detail',exam.id);
         notify('Exam imported successfully.');
       },
       'export-exam': ({exam}) => downloadJSON(`${exam}.json`,store.exam(exam)),
@@ -92,15 +95,15 @@ export function mountTransfer({root, store, navigate, render, guard, clearError}
           title:'Delete this exam?', message:'The exam and all its attempts will be permanently deleted.',
           label:'Delete exam', destructive:true
         })) return;
-        store.update(db => {
+        await store.update(db => {
           db.exams = db.exams.filter(entry => entry.id !== exam);
           db.attempts = db.attempts.filter(a => a.examId !== exam);
         });
-        navigate('library');
+        await navigate('library');
         notify('Exam deleted.');
       },
-      theme() {
-        store.update(db => { db.theme = db.theme === 'dark' ? 'light' : 'dark'; });
+      async theme() {
+        await store.update(db => { db.theme = db.theme === 'dark' ? 'light' : 'dark'; },[]);
         render();
         find('[data-action=theme]')?.focus();
       },
@@ -111,7 +114,7 @@ export function mountTransfer({root, store, navigate, render, guard, clearError}
           title:'Reset local storage?', message:'All local exams, attempts and preferences will be permanently deleted.',
           label:'Reset storage', destructive:true
         })) return;
-        store.reset();
+        await store.reset();
         location.reload();
       }
     }

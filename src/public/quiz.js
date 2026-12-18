@@ -14,8 +14,15 @@ export function mountQuiz({root, store, practice, render, navigate, guard, refre
     find('.practice-feedback')?.remove();
   }
 
-  function updateAnswer(value) {
-    if (!practice.answer(value)) return;
+  let pending = Promise.resolve();
+  const queue = work => {
+    const next = pending.then(work);
+    pending = next.catch(() => {});
+    return next;
+  };
+
+  async function updateAnswer(value, source) {
+    if (!source.isConnected || !await practice.answer(value) || !source.isConnected) return;
     const attempt = practice.current();
     const count = attempt.order.filter(id => answered(attempt.answers[id])).length;
     find('#answered-count').textContent = `${count} of ${attempt.order.length} answered`;
@@ -35,8 +42,8 @@ export function mountQuiz({root, store, practice, render, navigate, guard, refre
     }
   }
 
-  function jump(index) {
-    if (!practice.jump(index)) return;
+  async function jump(index) {
+    if (!await practice.jump(index)) return;
     clearCheck();
     render();
     find('.question-text')?.focus({preventScroll:true});
@@ -50,11 +57,15 @@ export function mountQuiz({root, store, practice, render, navigate, guard, refre
 
   root.addEventListener('change', ({target}) => {
     if (target.name === 'answer') {
-      guard(() => updateAnswer([...root.querySelectorAll('input[name=answer]:checked')].map(option => option.value)));
+      const value = [...root.querySelectorAll('input[name=answer]:checked')].map(option => option.value);
+      guard(() => queue(() => updateAnswer(value,target)));
     }
   });
   root.addEventListener('input', ({target}) => {
-    if (target.id === 'numeric') guard(() => updateAnswer(target.value));
+    if (target.id === 'numeric') {
+      const value = target.value;
+      guard(() => queue(() => updateAnswer(value,target)));
+    }
   });
   root.addEventListener('toggle', ({target}) => {
     if (target.id === 'question-navigation' && target.isConnected) paletteOpen = target.open;
@@ -70,6 +81,7 @@ export function mountQuiz({root, store, practice, render, navigate, guard, refre
       const timer = find('#timer');
       if (timer) timer.textContent = clock(ms);
     },
+    queue,
     actions:{
       async start({exam,mode}, source) {
         if (mode === 'practice') await refreshPractice(exam);
@@ -78,20 +90,20 @@ export function mountQuiz({root, store, practice, render, navigate, guard, refre
           render();
           throw Error('Practice is unavailable for this exam.');
         }
-        practice.begin(exam,{mode});
+        await practice.begin(exam,{mode});
       },
       resume: ({attempt}) => practice.resume(attempt),
       async retry({attempt}, source) {
         const saved = store.attempt(attempt);
         if (attemptMode(saved) === 'practice') await refreshPractice(saved.examId);
-        if (source.isConnected) practice.retry(attempt);
+        if (source.isConnected) await practice.retry(attempt);
       },
       jump: ({index}) => jump(Number(index)),
       prev: () => jump(practice.current().index - 1),
       next: () => jump(practice.current().index + 1),
-      language: ({language}) => { if (practice.setLanguage(language)) rerender('language'); },
-      clear() {
-        if (!practice.answer(null)) return;
+      language: async ({language}) => { if (await practice.setLanguage(language)) rerender('language'); },
+      async clear() {
+        if (!await practice.answer(null)) return;
         clearCheck();
         rerender('clear');
       },
@@ -104,7 +116,7 @@ export function mountQuiz({root, store, practice, render, navigate, guard, refre
         render();
         find('.practice-feedback')?.focus();
       },
-      flag() { if (practice.flag()) rerender('flag'); },
+      async flag() { if (await practice.flag()) rerender('flag'); },
       exit: () => navigate('detail',practice.current().examId),
       submit: () => practice.submit()
     }

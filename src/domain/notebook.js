@@ -1,7 +1,8 @@
 import {grade} from './scoring.js';
 
 export const topicLabel = question => question.topic?.trim() || question.section.trim();
-export const topicKey = question => topicLabel(question).replace(/\s+/g,' ').normalize('NFC').toLowerCase();
+const normalizeTopic = text => text.trim().replace(/\s+/g,' ').normalize('NFC').toLowerCase();
+export const topicKey = question => normalizeTopic(topicLabel(question));
 
 export function groupByTopic(items, questionFor) {
   const topics = new Map();
@@ -45,7 +46,7 @@ export function notebookTopics(db) {
 }
 
 export function filterNotebook(topics, {exam, term, status}) {
-  const query = term.trim().toLowerCase();
+  const query = normalizeTopic(term);
   return topics.filter(topic => topic.key.includes(query)).map(topic => ({
     ...topic, items:topic.items.filter(entry => (!exam || entry.exam.id === exam) &&
       (!status || (status === 'flagged' ? entry.flagged : entry.status === status)))

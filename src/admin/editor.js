@@ -1,7 +1,8 @@
-import {parseJSON, validateExam} from '../domain/exams.js';
+import {parseJSON, SCHEMA_VERSION, validateExam} from '../domain/exams.js';
 import {uid} from '../domain/attempts.js';
 import {notify, confirmAction} from '../browser/components/feedback.js';
 import {signedDeduction} from '../browser/components/deduction-field.js';
+import {builderQuestions} from './views/builder.js';
 import {editorValidation} from './forms.js';
 import {examPreview} from './views/preview.js';
 import {categoryOptions, replaceOptions} from './views/workspace.js';
@@ -12,10 +13,76 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
   const {categoryId, type, badgeOne, badgeTwo, displayOrder, practiceEnabled, correctMarks, wrongDeduction, skipDeduction, fallbackTopic} = form.elements;
   const json = find('#exam-json'), file = find('#exam-file');
   const title = find('#editor-title'), saveCard = find('#save-card'), preview = find('#preview-output');
+  const builder = find('#exam-builder'), order = find('#builder-questions');
+  const metadataFields = {
+    title:find('#builder-title'),durationMinutes:find('#builder-duration'),
+    description:find('#builder-description'),language:find('#builder-language')
+  };
   const markingFields = [correctMarks, wrongDeduction, skipDeduction];
   const issues = editorValidation(find('#exam-error'), [json, categoryId, badgeOne, badgeTwo, displayOrder, fallbackTopic, ...markingFields]);
   let original;
   let markingEdited = false;
+
+  function readDraft() {
+    if (!json.value.trim() && !original) {
+      return {schemaVersion:SCHEMA_VERSION,id:'exam-' + uid(),title:'',language:'en',durationMinutes:null,
+        marking:readMarking(),shuffleQuestions:false,shuffleOptions:false,questions:[]};
+    }
+    const exam = parseJSON(json.value);
+    if (!Array.isArray(exam?.questions)) throw Error('The exam JSON needs a questions array.');
+    return exam;
+  }
+
+  function drawBuilder(exam) {
+    for (const [key,field] of Object.entries(metadataFields)) field.value = exam?.[key] ?? '';
+    order.innerHTML = builderQuestions(exam?.questions ?? []);
+  }
+
+  function syncBuilder() {
+    try {
+      const exam = json.value.trim() ? readDraft() : null;
+      drawBuilder(exam);
+    } catch {
+      order.innerHTML = '<p class="error">Correct the examination JSON to use the builder.</p>';
+    }
+  }
+
+  function writeDraft(exam) {
+    json.value = JSON.stringify(exam,null,2);
+    issues.clear();
+    preview.replaceChildren();
+  }
+
+  for (const [key,field] of Object.entries(metadataFields)) field.addEventListener('input', () => {
+    try {
+      const exam = readDraft();
+      if (key === 'durationMinutes') {
+        if (field.validity.badInput) return;
+        exam[key] = field.value ? field.valueAsNumber : null;
+      } else if (key === 'language' && !field.value.trim()) delete exam[key];
+      else exam[key] = field.value;
+      writeDraft(exam);
+    } catch (error) {
+      notify(error.message,{error:true,title:'Couldn’t update the exam'});
+    }
+  });
+
+  order.addEventListener('click', event => {
+    const button = event.target.closest('button[data-index]');
+    if (!button) return;
+    run(() => {
+      const exam = readDraft();
+      const index = Number(button.dataset.index);
+      const step = Number(button.dataset.move);
+      const [item] = exam.questions.splice(index,1);
+      if (step) exam.questions.splice(index + step,0,item);
+      writeDraft(exam);
+      drawBuilder(exam);
+      const nextIndex = step ? index + step : Math.min(index,exam.questions.length - 1);
+      const next = order.querySelector(step ? `[data-index="${nextIndex}"][data-move="${step}"]:enabled` : `[data-index="${nextIndex}"][data-remove-question]`);
+      (next || builder.querySelector('summary')).focus();
+    },{source:button});
+  });
 
   function fillCategories() {
     const categories = catalogue.state?.categories ?? [];
@@ -47,6 +114,8 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     original = undefined;
     form.reset();
     setMarking();
+    builder.open = false;
+    drawBuilder(null);
     issues.clear();
     title.textContent = 'New examination';
     saveCard.hidden = true;
@@ -70,6 +139,7 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     }
     json.value = JSON.stringify(content, null, 2);
     setMarking(content.marking);
+    drawBuilder(content);
     categoryId.value = exam.categoryId;
     type.value = exam.type;
     title.textContent = duplicate ? 'Duplicate examination' : 'Editing ' + exam.title;
@@ -191,6 +261,7 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
       if (selection.size > 3_400_000) throw Error('Choose a JSON file smaller than 3.4 MB.');
       json.value = await selection.text();
       syncMarkingFromJSON();
+      syncBuilder();
       preview.replaceChildren();
       issues.clear();
       notify(`Loaded ${selection.name}. Validate before saving.`);
@@ -200,11 +271,27 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     preview.replaceChildren();
     issues.clear(json);
   });
-  json.addEventListener('change',syncMarkingFromJSON);
+  json.addEventListener('change', () => { syncMarkingFromJSON(); syncBuilder(); });
   categoryId.addEventListener('change', () => issues.clear(categoryId));
 
   return {
     open, reset, fillCategories,
+    addQuestions(questions) {
+      const exam = readDraft();
+      if (exam.questions.length + questions.length > 1000) throw Error('An exam can contain up to 1,000 questions.');
+      const ids = new Set(exam.questions.map(question => question?.id));
+      for (const question of questions) {
+        let id = question.id;
+        while (ids.has(id)) id = uid();
+        ids.add(id);
+        exam.questions.push({...structuredClone(question),id});
+      }
+      writeDraft(exam);
+      drawBuilder(exam);
+      builder.open = true;
+      selectTab('tab-editor');
+      metadataFields.title.focus();
+    },
     remove(id) { if (original?.id === id) reset(); }
   };
 }
