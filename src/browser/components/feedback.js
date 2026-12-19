@@ -59,6 +59,7 @@ dialog.innerHTML = `
   <form method="dialog">
     <h2 id="confirmation-title"></h2>
     <p id="confirmation-message"></p>
+    <div id="confirmation-detail" hidden></div>
     <div class="actions">
       <button type="submit" value="cancel" autofocus>Cancel</button>
       <button type="submit" value="confirm"></button>
@@ -68,12 +69,14 @@ document.body.append(dialog);
 
 const dialogTitle = dialog.querySelector('h2');
 const dialogMessage = dialog.querySelector('p');
+const dialogDetail = dialog.querySelector('#confirmation-detail');
 const confirmButton = dialog.querySelector('[value=confirm]');
 let resolveConfirmation;
 
 dialog.addEventListener('close', () => {
   resolveConfirmation?.(dialog.returnValue === 'confirm');
   resolveConfirmation = null;
+  dialogDetail.replaceChildren();
 });
 
 export function cancelConfirmation() {
@@ -84,10 +87,12 @@ export function confirmationOpen() {
   return dialog.open;
 }
 
-export function confirmAction({title, message, label, destructive = false}) {
+export function confirmAction({title, message, label, detail, destructive = false}) {
   if (resolveConfirmation) return Promise.resolve(false);
   dialogTitle.textContent = title;
   dialogMessage.textContent = message;
+  dialogDetail.hidden = !detail;
+  dialogDetail.replaceChildren(...(detail ? [detail] : []));
   confirmButton.textContent = label;
   confirmButton.className = destructive ? 'danger-primary' : 'primary';
   dialog.returnValue = '';

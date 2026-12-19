@@ -1,6 +1,7 @@
 import {api} from '../browser/api.js';
 import {notify, confirmAction} from '../browser/components/feedback.js';
 import {data, esc} from '../browser/components/html.js';
+import {duplicateGroups} from '../domain/question-bank.js';
 import {mountBankEditor} from './bank-editor.js';
 import {difficulties} from './views/question-bank.js';
 import {replaceOptions} from './views/workspace.js';
@@ -11,9 +12,9 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
   const find = id => root.querySelector('#bank-' + id);
   const search = find('search'), section = find('section'), topic = find('topic'), difficulty = find('difficulty');
   const source = find('source'), sourceQuestions = find('source-questions');
-  const list = find('list');
+  const list = find('list'), tagField = find('tag-field'), duplicates = find('duplicates');
   const selected = new Set();
-  let bank, filtered = [], sourceExam;
+  let bank, filtered = [], sourceExam, stale;
 
   const questionEditor = mountBankEditor(find('question-form'),{run,async save(question, original) {
     if (original && JSON.stringify(bank.questions.find(item => item.id === original.id)) !== JSON.stringify(original)) {
@@ -25,8 +26,12 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
 
   function fillSources() {
     const exams = catalogue.state?.exams ?? [];
-    replaceOptions(source,[new Option('Choose an examination',''),...exams.map(exam => new Option(exam.title,exam.id))]);
-    if (sourceExam && !exams.some(exam => exam.id === sourceExam.id && exam.revision === sourceExam.revision)) {
+    replaceOptions(source,[new Option('Choose an examination',''),...exams.flatMap(exam => [
+      new Option(exam.title,exam.id),
+      ...(exam.draft ? [new Option(`${exam.draft.title} (working draft)`,exam.id + ':draft')] : [])
+    ])]);
+    if (sourceExam && (!source.value || !exams.some(exam => exam.id === sourceExam.id &&
+      (exam.revision === sourceExam.revision || exam.draft?.revision === sourceExam.revision)))) {
       sourceExam = null;
       source.value = '';
       sourceQuestions.replaceChildren();
@@ -35,6 +40,7 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
 
   function syncSelection() {
     find('add').disabled = !selected.size;
+    find('tag').disabled = !selected.size;
     find('status').textContent = bank ?
       `${filtered.length} of ${bank.questions.length} questions · ${selected.size} selected` : '';
   }
@@ -63,18 +69,22 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
 
   async function refresh() {
     bank = await api(endpoint);
+    stale = false;
     const available = new Set(bank.questions.map(question => question.id));
     for (const id of selected) if (!available.has(id)) selected.delete(id);
     fillSources();
+    duplicates.replaceChildren();
     render();
   }
 
-  function ensure() { return bank ? undefined : refresh(); }
+  function ensure() { return bank && !stale ? undefined : refresh(); }
 
   async function mutate(body) {
     await ensure();
     bank = await api(endpoint,{...body,bankRevision:bank.revision});
+    duplicates.replaceChildren();
     render();
+    return bank;
   }
 
   function showSourceQuestions(questions) {
@@ -95,12 +105,13 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
     syncSelection();
   });
   source.addEventListener('change', () => {
-    const id = source.value;
+    const selection = source.value;
+    const [id,version] = selection.split(':');
     sourceExam = null;
     sourceQuestions.replaceChildren();
     if (id) run(async () => {
-      const {metadata,exam} = await catalogue.getExam(id);
-      if (source.value !== id) return;
+      const {metadata,exam} = await catalogue.getExam(id,version);
+      if (source.value !== selection) return;
       sourceExam = metadata;
       showSourceQuestions(exam.questions);
     },{source,title:'Couldn’t load source questions'});
@@ -110,6 +121,28 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
     selected.clear();
     for (const control of list.querySelectorAll('input:checked')) control.checked = false;
     syncSelection();
+  }
+
+  function renderTagValue() {
+    const field = tagField.value;
+    find('tag-value').innerHTML = field === 'difficulty' ?
+      `<label>New difficulty<select id="bank-tag-input"><option value="">Clear difficulty</option>${difficulties.map(value => `<option value="${value}">${value}</option>`).join('')}</select></label>` :
+      `<label>New ${field}<input id="bank-tag-input"${field === 'topic' ? ' placeholder="Blank clears the topic"' : ''}></label>`;
+  }
+  tagField.addEventListener('change',renderTagValue);
+  renderTagValue();
+
+  function showDuplicates() {
+    const groups = duplicateGroups(bank.questions);
+    if (!groups.length) {
+      duplicates.innerHTML = '<p role="status">No exact duplicates found.</p>';
+      return;
+    }
+    const count = groups.reduce((sum,group) => sum + group.length - 1,0);
+    duplicates.innerHTML = `<p role="status">${count} duplicates in ${groups.length} groups</p>
+      <ul class="admin-topic-list">${groups.map(group => `<li><strong>${esc(group[0].question)}</strong>
+        <div class="muted">Keep ${esc(group[0].id)} · Remove ${group.length - 1}</div></li>`).join('')}</ul>
+      <button class="danger" type="button" data-bank="remove-duplicates">Review duplicate removal</button>`;
   }
 
   const actions = {
@@ -123,7 +156,7 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
       })) return;
       selected.delete(id);
       await mutate({action:'deleteBankQuestion',id});
-      questionEditor.reset();
+      questionEditor.remove(id);
       search.focus();
       notify('Question deleted from the bank.');
     },
@@ -133,6 +166,37 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
       syncSelection();
     },
     clear:clearSelection,
+    async tag() {
+      const ids = [...selected];
+      const field = tagField.value, value = find('tag-input').value.trim();
+      if (field === 'section' && !value) throw Error('Enter the new section name.');
+      if (!await confirmAction({
+        title:'Change labels on selected questions?',
+        message:value ? `Set ${field} to “${value}” on ${ids.length} questions.` : `Clear ${field} on ${ids.length} questions.`,
+        label:'Apply label change'
+      })) return;
+      await mutate({action:'bulkTagBankQuestions',ids,field,value});
+      clearSelection();
+      search.focus();
+      notify(`Updated ${ids.length} bank questions.`);
+    },
+    async 'find-duplicates'() { await ensure(); showDuplicates(); },
+    async 'remove-duplicates'() {
+      const ids = duplicateGroups(bank.questions).flatMap(group => group.slice(1).map(question => question.id));
+      if (!ids.length || !await confirmAction({
+        title:'Remove exact duplicates?',
+        message:`Remove ${ids.length} bank questions. The first entry in each group will be kept.`,
+        label:'Remove duplicates',destructive:true
+      })) return;
+      await mutate({action:'removeBankDuplicates'});
+      for (const id of ids) {
+        selected.delete(id);
+        questionEditor.remove(id);
+      }
+      syncSelection();
+      find('maintenance').querySelector('summary').focus();
+      notify(`Removed ${ids.length} duplicate questions.`);
+    },
     add() {
       const questions = bank.questions.filter(question => selected.has(question.id));
       editor.addQuestions(questions);
@@ -146,10 +210,10 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
       if (!sourceExam) throw Error('Choose a source examination first.');
       const checked = [...sourceQuestions.querySelectorAll('input:checked')];
       if (!checked.length) throw Error('Choose questions to copy.');
-      await mutate({action:'copyBankQuestions',examId:sourceExam.id,examRevision:sourceExam.revision,
+      const {added,skipped} = await mutate({action:'copyBankQuestions',examId:sourceExam.id,examRevision:sourceExam.revision,
         questionIds:checked.map(control => control.value)});
       for (const control of checked) control.checked = false;
-      notify(`Copied ${checked.length} ${checked.length === 1 ? 'question' : 'questions'} to the bank.`);
+      notify(`Copied ${added} to the bank. Skipped ${skipped} exact duplicates.`);
     }
   };
 
@@ -161,11 +225,16 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
 
   return {
     ensure, fillSources, refresh,
+    invalidate() { stale = true; },
     reset() {
       bank = sourceExam = null;
       selected.clear();
       search.value = section.value = topic.value = difficulty.value = source.value = '';
       sourceQuestions.replaceChildren();
+      duplicates.replaceChildren();
+      find('maintenance').open = false;
+      tagField.value = 'section';
+      renderTagValue();
       questionEditor.reset();
       fillSources();
       render();

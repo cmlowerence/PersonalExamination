@@ -96,3 +96,38 @@
   .progress-row {grid-template-columns:minmax(0,1fr) auto minmax(8rem,auto)}
   .progress-row > .actions, .progress-row > button {grid-column:auto; justify-self:end}
 }
+
+.card-banner {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 14px;
+  max-inline-size: 70%;
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  min-inline-size: 14px;
+  block-size: 12px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--accent);
+  white-space: nowrap;
+  font-size: .68rem;
+  font-weight: 800;
+  line-height: 1;
+  animation: card-banner-pulse 850ms ease-in-out 2;
+}
+.card-banner-label { overflow: hidden; text-overflow: ellipsis; }
+.card-banner-icon { flex: none; }
+@container (max-width: 12rem) {
+  .card-banner-label { position:absolute; inline-size:1px; block-size:1px; clip-path:inset(50%); }
+}
+@container (max-width: 26rem) {
+  .card-banner[data-long] .card-banner-label { position:absolute; inline-size:1px; block-size:1px; clip-path:inset(50%); }
+}
+@keyframes card-banner-pulse {
+  50% { background: var(--green-tint); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-banner { animation: none; }
+}

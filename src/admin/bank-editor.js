@@ -146,5 +146,5 @@ export function mountBankEditor(form, {run,save}) {
     }
   });
 
-  return {open,reset};
+  return {open,reset,remove(id) { if (original?.id === id) reset(); }};
 }

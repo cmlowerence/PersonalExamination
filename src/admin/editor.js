@@ -1,18 +1,21 @@
+import {bannerLabel, contentKey, listingKey} from '../domain/admin-records.js';
+import {examCardHTML} from '../browser/components/exam-card.js';
 import {parseJSON, SCHEMA_VERSION, validateExam} from '../domain/exams.js';
 import {uid} from '../domain/attempts.js';
 import {notify, confirmAction} from '../browser/components/feedback.js';
 import {signedDeduction} from '../browser/components/deduction-field.js';
 import {builderQuestions} from './views/builder.js';
 import {editorValidation} from './forms.js';
-import {examPreview} from './views/preview.js';
+import {examPreview, publicationReview} from './views/preview.js';
 import {categoryOptions, replaceOptions} from './views/workspace.js';
 
 export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
   const find = selector => root.querySelector(selector);
   const form = find('#exam-form');
-  const {categoryId, type, badgeOne, badgeTwo, displayOrder, practiceEnabled, correctMarks, wrongDeduction, skipDeduction, fallbackTopic} = form.elements;
+  const {categoryId, type, badgeOne, badgeTwo, displayOrder, practiceEnabled, correctMarks, wrongDeduction, skipDeduction, fallbackTopic, banner} = form.elements;
   const json = find('#exam-json'), file = find('#exam-file');
   const title = find('#editor-title'), saveCard = find('#save-card'), preview = find('#preview-output');
+  const saveBanner = find('#save-banner'), discard = find('#discard-draft'), bannerPreview = find('#banner-preview');
   const builder = find('#exam-builder'), order = find('#builder-questions');
   const metadataFields = {
     title:find('#builder-title'),durationMinutes:find('#builder-duration'),
@@ -20,7 +23,7 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
   };
   const markingFields = [correctMarks, wrongDeduction, skipDeduction];
   const issues = editorValidation(find('#exam-error'), [json, categoryId, badgeOne, badgeTwo, displayOrder, fallbackTopic, ...markingFields]);
-  let original;
+  let original, openedContent;
   let markingEdited = false;
 
   function readDraft() {
@@ -110,39 +113,62 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     catch { setMarking(); }
   }
 
+  function drawBannerPreview() {
+    if (!bannerPreview.open) return;
+    let exam;
+    try { exam = parseJSON(json.value); } catch {}
+    find('#banner-preview-card').innerHTML = examCardHTML({
+      label:'Examination',title:typeof exam?.title === 'string' && exam.title ? exam.title : 'Exam title',
+      description:typeof exam?.description === 'string' ? exam.description : '',
+      questions:Array.isArray(exam?.questions) ? exam.questions.length : 0,
+      duration:typeof exam?.durationMinutes === 'number' ? exam.durationMinutes : null,
+      actions:'', banner:banner.value.trim()
+    });
+  }
+
+  function syncButtons() {
+    saveCard.hidden = !original;
+    saveBanner.hidden = !original;
+    discard.hidden = !original?.draft;
+  }
+
   function reset() {
-    original = undefined;
+    original = openedContent = undefined;
     form.reset();
     setMarking();
     builder.open = false;
     drawBuilder(null);
     issues.clear();
     title.textContent = 'New examination';
-    saveCard.hidden = true;
+    bannerPreview.open = false;
+    syncButtons();
     preview.replaceChildren();
     fillCategories();
   }
 
   async function open(exam, duplicate = false) {
-    const {exam:content, metadata} = await catalogue.getExam(exam.id);
-    if (metadata.revision !== exam.revision) throw Error('Exam changed. Refresh and reopen it.');
+    const version = exam.draft ? 'draft' : undefined;
+    const {exam:content, metadata} = await catalogue.getExam(exam.id,version);
+    if (metadata.revision !== (exam.draft ?? exam).revision) throw Error('Exam changed. Refresh and reopen it.');
     reset();
     if (duplicate) {
       content.id = 'copy-' + uid();
       content.title += ' (copy)';
     } else {
-      original = metadata;
-      [badgeOne.value, badgeTwo.value] = [metadata.badges[0] || '', metadata.badges[1] || ''];
-      displayOrder.value = metadata.displayOrder;
-      practiceEnabled.checked = metadata.practiceEnabled;
-      saveCard.hidden = false;
+      original = exam;
+      openedContent = contentKey(content);
     }
+    [badgeOne.value, badgeTwo.value] = [metadata.badges[0] || '', metadata.badges[1] || ''];
+    displayOrder.value = metadata.displayOrder;
+    practiceEnabled.checked = metadata.practiceEnabled;
+    banner.value = exam.banner || '';
+    syncButtons();
     json.value = JSON.stringify(content, null, 2);
     setMarking(content.marking);
     drawBuilder(content);
-    categoryId.value = exam.categoryId;
-    type.value = exam.type;
-    title.textContent = duplicate ? 'Duplicate examination' : 'Editing ' + exam.title;
+    categoryId.value = metadata.categoryId;
+    type.value = metadata.type;
+    title.textContent = duplicate ? 'Duplicate examination' : 'Editing ' + content.title;
     selectTab('tab-editor');
     json.focus();
   }
@@ -150,11 +176,14 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
   function checkRevision() {
     if (!original) return;
     const current = catalogue.state?.exams.find(exam => exam.id === original.id);
-    if (current?.revision !== original.revision || current.status !== original.status ||
-      current.displayOrder !== original.displayOrder || current.practiceEnabled !== original.practiceEnabled ||
-      JSON.stringify(current.badges) !== JSON.stringify(original.badges)) {
-      throw Error('This exam or its card details changed. Reopen it before saving.');
+    if (!current || contentKey(current) !== contentKey(original)) {
+      throw Error('This exam changed. Your edits are still in the editor. Copy them before reopening the latest version.');
     }
+  }
+
+  function updateOriginal(id) {
+    original = catalogue.state.exams.find(e => e.id === id);
+    syncButtons();
   }
 
   function validateJSON() {
@@ -186,20 +215,29 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
 
   async function saveExam(status) {
     if (!catalogue.state) throw Error('Refresh the catalogue before saving an examination.');
+    checkRevision();
     const exam = validateJSON();
     if (!categoryId.value) issues.fail(categoryId, Error('Choose a category before saving the examination.'));
     const details = readCard();
-    const published = catalogue.state.exams.find(e => e.id === original?.id)?.status === 'published';
+    const listing = {categoryId:categoryId.value,type:type.value,...details};
+    const current = status === 'published' && original?.status === 'published' ? await catalogue.getExam(original.id) : null;
+    if (current && current.metadata.revision !== original.revision) throw Error('The public exam changed. Refresh before publishing.');
     if (status === 'published' && !await confirmAction({
-      title:'Publish examination?', message:'This version will appear in the public catalogue.', label:'Publish exam'
+      title:'Publish examination?', message:'Publish the proposed version to the public catalogue.',
+      detail:publicationReview(current && {exam:current.exam,practiceEnabled:current.metadata.practiceEnabled},{exam,...details}),
+      label:'Publish exam'
     })) return;
-    if (status === 'draft' && published && !await confirmAction({
-      title:'Save as a draft?', message:'Saving this version as a draft removes the examination from the public catalogue.', label:'Save as draft'
-    })) return;
-    checkRevision();
-    const result = await save({action:'saveExam', id:original?.id ?? null, categoryId:categoryId.value, type:type.value, status, exam, ...details});
-    original = catalogue.state.exams.find(e => e.id === result.id);
-    saveCard.hidden = false;
+    const savedDraft = original?.draft || (original?.status === 'draft' ? original : null);
+    const promote = status === 'published' && savedDraft && openedContent === contentKey(exam) &&
+      listingKey(listing) === listingKey({...savedDraft,banner:''});
+    let id = original?.id ?? null;
+    if (promote) await save({action:'status',id,status});
+    else {
+      const result = await save({action:'saveExam',id,status,exam,...listing,...(id ? {} : {banner:bannerLabel(banner.value)})});
+      id = result.id;
+    }
+    updateOriginal(id);
+    openedContent = contentKey(exam);
     title.textContent = 'Editing ' + exam.title;
   }
 
@@ -242,8 +280,31 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     checkRevision();
     const id = original.id;
     await save({action:'saveCard', id, ...details});
-    original = catalogue.state.exams.find(exam => exam.id === id);
+    updateOriginal(id);
   }, 'Couldn’t save card details');
+  onClick('save-banner',async () => {
+    if (!original) return;
+    checkRevision();
+    const {id} = original;
+    await save({action:'saveBanner',id,banner:bannerLabel(banner.value)});
+    updateOriginal(id);
+    banner.value = original.banner || '';
+    drawBannerPreview();
+  },'Couldn’t save the card banner');
+  onClick('new-banner', () => { banner.value = 'New'; drawBannerPreview(); banner.focus(); });
+  onClick('clear-banner', () => { banner.value = ''; drawBannerPreview(); banner.focus(); });
+  banner.addEventListener('input',drawBannerPreview);
+  bannerPreview.addEventListener('toggle',drawBannerPreview);
+  onClick('discard-draft',async () => {
+    checkRevision();
+    if (!original?.draft || !await confirmAction({
+      title:'Discard working draft?',message:'The working draft and its unsaved changes will be removed.',
+      label:'Discard working draft',destructive:true
+    })) return;
+    const {id} = original;
+    await save({action:'discardDraft',id});
+    await open(catalogue.state.exams.find(exam => exam.id === id));
+  },'Couldn’t discard the working draft');
 
   for (const control of [badgeOne, badgeTwo, displayOrder, fallbackTopic]) {
     control.addEventListener('input', () => issues.clear(control));
