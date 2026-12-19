@@ -33,6 +33,18 @@ export function bankPanel() {
     </div>
     <div class="actions">${control('Select visible','select-visible')}${control('Clear selection','clear')}
       ${control('Add selected to exam editor','add','id="bank-add" disabled',true)}</div>
+    <details class="draft-import" id="bank-maintenance">
+      <summary>Maintain bank questions</summary>
+      <div class="form-grid">
+        <label>Field to change<select id="bank-tag-field">
+          <option value="section">Section</option><option value="topic">Topic</option><option value="difficulty">Difficulty</option>
+        </select></label>
+        <div id="bank-tag-value"></div>
+      </div>
+      <div class="actions">${control('Review label change','tag','id="bank-tag" disabled')}
+        ${control('Find exact duplicates','find-duplicates')}</div>
+      <div id="bank-duplicates"></div>
+    </details>
     <p id="bank-status" role="status" class="muted"></p>
     <div class="admin-list" id="bank-list"></div>
   </section>`;

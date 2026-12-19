@@ -21,7 +21,7 @@ export function publicCard(exam, category) {
   return examCardHTML({
     label: examTypes[exam.type] || exam.type, context: category,
     title: exam.title, description: exam.description, questions: exam.questionCount,
-    duration: exam.durationMinutes, badges: exam.badges, marking: exam.marking,
+    duration: exam.durationMinutes, badges: exam.badges, marking: exam.marking, banner: exam.banner,
     practiceEnabled: exam.practiceEnabled === true,
     actions: '<button type="button" class="primary start-public">Start test</button>'
   });

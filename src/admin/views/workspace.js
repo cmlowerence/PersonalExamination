@@ -1,3 +1,4 @@
+import {cardBannerHTML} from '../../browser/components/exam-card.js';
 import {element} from '../../browser/dom.js';
 import {statCards} from '../../browser/components/stats.js';
 import {categoryLabel} from '../../domain/catalogue.js';
@@ -21,15 +22,24 @@ export function categoryRow(category, label, buttons) {
   return row;
 }
 
-export function examRow(exam, label, buttons) {
-  const row = element('article', undefined, 'admin-row');
+export function examRow(exam, label, buttons, selected) {
+  const row = element('article', undefined, 'admin-row admin-exam-card');
+  row.insertAdjacentHTML('afterbegin',cardBannerHTML(exam.banner));
   row.dataset.examId = exam.id;
   const details = element('p', undefined, 'admin-row-details');
   details.append(element('span', exam.status.toUpperCase(), 'exam-type'), element('span', `${exam.questionCount} questions · ${label}`));
+  if (exam.draft) details.append(element('span','Working draft','exam-badge'));
   for (const badge of exam.badges) details.append(element('span', badge, 'exam-badge'));
   if (exam.practiceEnabled) details.append(element('span', 'Practice available', 'exam-badge practice-badge'));
   details.append(element('span', 'Order ' + exam.displayOrder));
-  row.append(element('h3',exam.title), details, actions(buttons));
+  const name = element('div',undefined,'admin-exam-heading');
+  const checkbox = element('input');
+  checkbox.type = 'checkbox';
+  checkbox.checked = selected;
+  checkbox.dataset.selectExam = exam.id;
+  checkbox.setAttribute('aria-label', `Select exam ${exam.title}`);
+  name.append(checkbox,element('h3',exam.title));
+  row.append(name, details, actions(buttons));
   return row;
 }
 

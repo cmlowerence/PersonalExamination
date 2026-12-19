@@ -41,6 +41,17 @@ export function editorPanel() {
       <p class="muted">Practice adds an untimed option to the start screen and enables topic drills in the mistake notebook.</p>
       <button id="save-card" class="secondary" type="button" hidden>Save card details</button>
     </fieldset>
+    <fieldset class="card-settings">
+      <legend>Card banner</legend>
+      <p class="muted">Save banner applies the label to the card immediately.</p>
+      <label>Banner text<input name="banner" maxlength="28" placeholder="No banner" dir="auto"></label>
+      <div class="actions">
+        <button id="new-banner" class="secondary" type="button">Use New label</button>
+        <button id="clear-banner" class="secondary" type="button">Clear label</button>
+        <button id="save-banner" class="primary" type="button" hidden>Save banner</button>
+      </div>
+      <details id="banner-preview"><summary>Card preview</summary><div id="banner-preview-card"></div></details>
+    </fieldset>
     ${builderPanel()}
     <label>Upload JSON file<input id="exam-file" type="file" accept=".json,.txt,application/json"></label>
     <label>Examination JSON<textarea id="exam-json" rows="14" class="code" required spellcheck="false"></textarea></label>
@@ -64,9 +75,10 @@ export function editorPanel() {
     <div class="actions">
       <button id="preview" class="secondary" type="button">Validate &amp; preview</button>
       <button id="save-draft" class="secondary" type="button">Save draft</button>
+      <button id="discard-draft" class="danger" type="button" hidden>Discard working draft</button>
       <button id="publish" class="primary" type="button">Publish exam</button>
     </div>
-    <p class="muted">Saving an edited exam creates a new revision. Saving it as a draft removes it from public listings. Maximum request size is 3.5 MB.</p>
+    <p class="muted">A working draft stays private until you publish it. Maximum request size is 3.5 MB.</p>
   </form>
   <div id="preview-output"></div>
 </section>`;
@@ -95,8 +107,19 @@ export function examListPanel() {
       <option value="">All statuses</option>
       <option value="published">Published</option>
       <option value="draft">Drafts</option>
+      <option value="working">Has working draft</option>
     </select>
   </div>
+  <details class="draft-import" id="bulk-exams">
+    <summary>Move selected exams</summary>
+    <label>Destination category<select id="move-category"></select></label>
+    <div class="actions">
+      <button class="secondary" id="select-visible-exams" type="button">Select visible exams</button>
+      <button class="secondary" id="clear-selected-exams" type="button">Clear selected exams</button>
+      <button class="primary" id="move-exams" type="button" disabled>Review move</button>
+    </div>
+    <p id="exam-selection-status" class="muted" role="status">0 exams selected</p>
+  </details>
   <div id="exams" class="admin-list"></div>
 </section>`;
 }

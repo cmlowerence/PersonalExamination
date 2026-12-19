@@ -44,3 +44,32 @@ export function examPreview(exam) {
   }
   return box;
 }
+
+export function publicationReview(current, proposed) {
+  const review = element('div',undefined,'publication-review');
+  const summary = element('div',undefined,'publication-summary');
+  function version(label, item) {
+    const panel = element('section');
+    panel.append(element('h3',label));
+    if (!item) {
+      panel.append(element('p','This exam has no public listing.'));
+      return panel;
+    }
+    const {exam,practiceEnabled} = item;
+    const duration = exam.durationMinutes === null ? 'Untimed' : `${exam.durationMinutes} minutes`;
+    panel.append(element('strong',exam.title),element('p',`${duration} · ${exam.questions.length} questions`),
+      element('p',`Marks: +${exam.marking.correct} correct · ${exam.marking.incorrect} incorrect · ${exam.marking.unattempted} skipped`),
+      element('p',practiceEnabled ? 'Practice available' : 'Test only'));
+    const overridden = exam.questions.filter(question => question.marking).length;
+    if (overridden) panel.append(element('p',`${overridden} questions override the default marks.`));
+    const sections = element('ul');
+    for (const [name,count] of sectionCounts(exam.questions)) sections.append(element('li',`${name} · ${count}`));
+    panel.append(sections);
+    return panel;
+  }
+  summary.append(version('Current public exam',current),version('Proposed exam',proposed));
+  const answers = element('details');
+  answers.append(element('summary','Preview proposed answer key'),examPreview(proposed.exam));
+  review.append(summary,answers);
+  return review;
+}

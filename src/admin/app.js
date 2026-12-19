@@ -10,13 +10,14 @@ import {mountExamList} from './exams.js';
 import {mountDraftImport} from './imports.js';
 import {mountQuestionBank} from './question-bank.js';
 import {bankPanel} from './views/question-bank.js';
+import {mountRecovery, recoveryPanel} from './recovery.js';
 import {mountSession} from './session.js';
 import {categoryPanel, editorPanel, examListPanel, promptPanel} from './views/panels.js';
 import {actionButton, renderStats} from './views/workspace.js';
 
 const byId = id => document.getElementById(id);
 const panels = byId('admin-panels');
-panels.innerHTML = categoryPanel() + editorPanel() + examListPanel() + bankPanel() + promptPanel();
+panels.innerHTML = categoryPanel() + editorPanel() + examListPanel() + bankPanel() + promptPanel() + recoveryPanel();
 const workspace = byId('workspace');
 const selectTab = mountTabs(byId('admin-tabs'), id => {
   if (id === 'tab-bank') run(bank.ensure,{title:'Couldn’t load the question bank'});
@@ -66,7 +67,7 @@ const categories = mountCategories({
   form:byId('category-form'), list:byId('categories'), resetButton:byId('cancel-category'), catalogue, run, action, save
 });
 const exams = mountExamList({
-  list:byId('exams'), search:byId('exam-search'), status:byId('status-filter'), categoryFilter:byId('category-filter'),
+  root:byId('view-exams'), run, list:byId('exams'), search:byId('exam-search'), status:byId('status-filter'), categoryFilter:byId('category-filter'),
   catalogue, editor, action, save
 });
 const drafts = mountDraftImport({form:byId('draft-import-form'), catalogue, run, onImported:exams.showImported});
@@ -76,6 +77,7 @@ onClick('open-question-bank', async () => {
   await bank.ensure();
   byId('bank-search').focus();
 });
+const recovery = mountRecovery({root:byId('view-recovery'), catalogue, onClick, onBankChanged:bank.invalidate});
 const prompt = mountPrompt(byId('view-prompt'),run,'../exam.schema.json');
 prompt.reset();
 const session = mountSession({
@@ -89,6 +91,7 @@ const session = mountSession({
     drafts.reset();
     exams.reset();
     bank.reset();
+    recovery.reset();
     prompt.reset();
   }
 });

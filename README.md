@@ -1,4 +1,4 @@
-# Personal Exam v1.3.0
+# Personal Exam v1.3.1
 
 A free-to-browse examination portal and private exam player. One admin publishes JSON feeders, and visitors can take exams without an account. Attempt data stays in the visitor's browser. This release accepts existing v1.0 exam JSON and local backups.
 
@@ -88,17 +88,30 @@ Changes in the question bank apply to future copies. Drafts and published revisi
 
 ## Publishing workflow
 
-Create a category (optionally a subcategory) → New exam → paste JSON or choose file → Validate & preview → select category and type → Save draft or Publish. Public catalogue includes only categories containing published exams. Edit JSON changes exam content and creates a revision; status controls publish/unpublish independently. Saving an edited published exam as draft intentionally unpublishes it. Duplicate creates a distinct server exam. Admin can rename/reorder/delete empty categories and download individual feeders or export a complete catalogue backup. Backup restoration currently means recreating categories and reimporting feeders manually.
+Create a category (optionally a subcategory) → New exam → paste JSON or choose file → Validate & preview → select category and type → Save draft or Publish. Public catalogue includes only categories containing published exams. Edit JSON changes exam content and creates a revision; status controls publish/unpublish independently. Saving changes to a published exam creates a private working draft under the same exam. The published paper stays available. Duplicate creates a distinct server exam. Admin can rename/reorder/delete empty categories and download individual feeders or export a complete catalogue backup.
 
 - **Examinations** lets you find tests by title, category, description, or badge and filter by category or publication status. Use **Import JSON files as drafts** to validate and import one or more feeders into a category. A successful batch appears under Drafts for review and publishing. Each batch accepts up to 20 feeders and the same 3.5 MB request limit as the editor.
 - **Default marking** in the Exam editor accepts a deduction amount such as `0.25` on a mobile keypad. The feeder stores `-0.25`, and `0` means no deduction. Apply the marking to review the updated JSON and answer key. Validate or save applies any pending marking edits. Per-question overrides still take precedence.
 - **AI prompt** generates the feeder prompt from within Administration, with the same language, marking, and PDF options as the public tool. Copy it into your AI tool, then import the returned JSON as a draft.
 
+## Admin publishing and card banners
+
+- **Edit JSON** opens the working draft when one exists. **Save draft** saves the next version privately. **Publish exam** compares the current and proposed version and offers the proposed answer key. **Discard working draft** removes the private copy. **Unpublish** removes the public listing and preserves its working draft.
+- In **Examinations**, select rows and open **Move selected exams**. Choose the destination and review the number of public listings and working drafts that will move.
+- In **Card banner**, choose **Use New label** or enter up to 28 characters. Choose **Save banner** to update the card independently of the exam revision, or save the exam first if it is new. To remove it, clear the label and save the banner. Find it on the admin exam row and in Explore. The icon version fits narrow cards, and the overview shows the full label. Reduced-motion settings give it a static appearance.
+- In **Question bank → Maintain bank questions**, select rows to change their section, topic, or difficulty. **Find exact duplicates** previews the first entry kept from each group. The comparison includes answers, translations, explanations, marking, and option order. The bank tools preserve already-copied exam questions.
+
+## Recover an administration backup
+
+Export a catalogue backup from Administration. The v2 file includes exams, working drafts, card banners, categories, and the question bank. **Backup & restore** accepts v2 files from earlier releases that omit the working drafts or question bank.
+
+Choose the file and **Preview recovery**. Categories match by name and parent. Exams and their working drafts are recovered as individual draft exams. An exam matches when its feeder and card settings match in the mapped category. Exact matching exams and bank questions are skipped. To recover only the catalogue, clear **Include question bank**. Confirm recovery after reviewing the counts. If a batch is interrupted, preview the same file again to continue from the saved data.
+
 ## Design and limitations
 
 - Visitor exams, attempts and theme are stored in IndexedDB. On first open, v1.3 validates and migrates existing `personal-exam-v1` LocalStorage data on the same origin. The original is available for recovery if migration fails. Timed attempts keep their deadlines and the v1 backup format remains compatible. Browser storage quotas still apply. Preview origins have separate data.
 - All Blob data is private. Server APIs expose only published metadata/content; they check publication status before returning JSON. Client-side grading necessarily exposes answer keys to visitors who inspect downloaded JSON. Not for official proctored exams.
-- Each catalogue edit uses optimistic concurrency and private Blob ETag conditional writes. Each exam revision is immutable. Removing an exam hides it from the catalogue and public API; its old physical Blob revisions remain for recovery and can consume storage. Manually clean unreferenced revisions in the Vercel Storage dashboard after backing up; do not delete active paths. A conflicting upload may leave an orphaned revision. Previously saved public copies cannot be remotely revoked.
+- Catalogue and bank edits use private Blob ETag conditional writes. The catalogue tracks working drafts separately from public revisions. Each exam revision is immutable. Removing an exam hides it from the catalogue and public API; its old physical Blob revisions remain for recovery and can consume storage. Manually clean unreferenced revisions in the Vercel Storage dashboard after backing up; do not delete active paths. A conflicting upload may leave an orphaned revision. Previously saved public copies cannot be remotely revoked.
 - Admin login uses scrypt, signed eight-hour HttpOnly SameSite=Strict Secure cookies (except localhost), origin and custom-header checks, server-side admin authorization, and a warm-instance throttle. Logout clears the browser cookie; a stolen token remains valid until expiry or credential/secret rotation. Vercel WAF is needed for cross-instance throttling.
 - One administrator, no analytics/visitor authentication, no user accounts or AI API. Public content downloads only on demand; no per-question API requests. Catalogue and exam requests are uncached at HTTP level for fresh publication state; they count toward Blob and Function usage. Hobby is intended for personal non-commercial usage and free only within included limits.
 - Server request limit 3.5 MB (Vercel's function payload cap is larger). Browser private JSON importer retains its V1 size limit. Text-only quiz feeders are supported, math rendering is preserved.

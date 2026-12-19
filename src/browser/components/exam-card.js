@@ -15,9 +15,15 @@ export function markingHTML(marking) {
 
 export const practiceBadge = '<span class="exam-badge practice-badge">Practice available</span>';
 
-export function examCardHTML({label, context, title, description, questions, duration, history, actions, badges = [], marking, practiceEnabled}) {
+export function cardBannerHTML(banner) {
+  if (!banner) return '';
+  return `<span class="card-banner"${banner.length > 14 ? ' data-long' : ''} title="${esc(banner)}"><span class="card-banner-icon" aria-hidden="true">✦</span><span class="card-banner-label" dir="auto">${esc(banner)}</span></span>`;
+}
+
+export function examCardHTML({label, context, title, description, questions, duration, history, actions, badges = [], marking, practiceEnabled, banner}) {
   const time = duration === null ? 'Untimed' : `${duration} min`;
   return `<article class="panel exam-card" aria-label="${esc(title)}">
+    ${cardBannerHTML(banner)}
     <div class="card-label"><span class="exam-type">${esc(label)}</span>${context ? `<span>${esc(context)}</span>` : ''}</div>
     <h3>${esc(title)}</h3>
     ${description ? `<p class="card-description">${esc(description)}</p>` : ''}

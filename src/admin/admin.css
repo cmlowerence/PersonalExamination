@@ -74,3 +74,14 @@ button[aria-busy=true] { cursor: wait; }
 .builder-order > li { padding:.6rem .35rem; border-top:1px solid var(--border); }
 .builder-order p { margin:0; }
 .builder-order .actions { margin-top:.35rem; }
+
+.admin-exam-card { position:relative; container-type:inline-size; }
+.admin-exam-heading { display:flex; align-items:baseline; gap:.5rem; }
+.admin-exam-heading > input { flex:none; }
+.admin-exam-heading > h3 { min-width:0; overflow-wrap:anywhere; }
+#banner-preview-card { margin-block:.75rem; max-width:34rem; }
+.publication-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.5rem; }
+.publication-summary > section { min-width:0; overflow-wrap:anywhere; border:1px solid var(--border); border-radius:12px; padding:.6rem; }
+.publication-summary ul { margin:.4rem 0; padding-inline-start:1.2rem; }
+.publication-review > details { margin-block:.75rem; }
+.publication-review .preview-box { max-height:18rem; }

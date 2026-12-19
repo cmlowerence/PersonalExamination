@@ -665,3 +665,222 @@ test('stale IndexedDB writers cannot overwrite a newer update', async ({page, po
   });
   expect(outcome).toMatchObject({message:expect.stringContaining('Data changed in another tab'),theme:'dark'});
 });
+
+async function seedPublished(request, portal) {
+  const headers = {Origin:portal.url,'X-PE-Request':'1'};
+  const post = async (endpoint,data) => {
+    const response = await request.post(portal.url + '/api/' + endpoint,{headers,data});
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  await post('login',{username:'admin',password:portal.password});
+  const category = await post('admin',{action:'saveCategory',catalogueRevision:0,name:'Science'});
+  const destination = await post('admin',{action:'saveCategory',catalogueRevision:category.catalogue.revision,name:'Revision'});
+  const exam = sampleExam();
+  const record = await post('admin',{action:'saveExam',catalogueRevision:destination.catalogue.revision,
+    categoryId:category.id,type:'mock_test',status:'published',exam});
+  return {exam,record,destination:destination.id,post};
+}
+
+test('admin working drafts stay private and move with the live exam before publication',async ({page,portal}) => {
+  test.setTimeout(80_000);
+  const {exam,record,destination} = await seedPublished(page.request,portal);
+  const catalogue = async () => (await page.request.get(portal.url + '/api/catalogue')).json();
+  await page.goto(portal.url + '/admin/');
+  await page.getByRole('button',{name:'Edit JSON',exact:true}).click();
+  const editor = page.getByRole('tabpanel',{name:'Exam editor'});
+  const revised = {...exam,title:'Revised science exam',durationMinutes:45};
+  await editor.getByLabel('Examination JSON').fill(JSON.stringify(revised));
+  await editor.getByLabel('Allow Practice mode').check();
+  await editor.getByRole('button',{name:'Save draft',exact:true}).click();
+  await expect(editor.getByRole('heading',{name:'Editing Revised science exam'})).toBeVisible();
+  expect((await catalogue()).exams[0]).toMatchObject({title:exam.title,revision:record.revision,practiceEnabled:false});
+  const pendingBackup = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export catalogue backup'}).click();
+  const backup = JSON.parse(readFileSync(await (await pendingBackup).path(),'utf8'));
+  expect(backup.exams[0].exam.title).toBe(exam.title);
+  expect(backup.exams[0].draft.exam.title).toBe(revised.title);
+
+  await page.reload();
+  const adminRow = page.locator('.admin-exam-card');
+  await expect(adminRow.getByText('Working draft',{exact:true})).toBeVisible();
+  await adminRow.getByRole('checkbox').check();
+  await page.getByText('Move selected exams',{exact:true}).click();
+  await page.getByRole('combobox',{name:'Destination category'}).selectOption({label:'Revision'});
+  await page.getByRole('button',{name:'Review move'}).click();
+  const move = page.getByRole('dialog',{name:'Move selected exams?'});
+  await expect(move).toContainText('1 public listing and 1 working draft');
+  await move.getByRole('button',{name:'Move exams'}).click();
+  await expect(adminRow.getByText(/questions · Revision/)).toBeVisible();
+  expect((await catalogue()).exams[0].categoryId).toBe(destination);
+
+  await adminRow.getByRole('button',{name:'Edit JSON'}).click();
+  await expect(editor.getByLabel('Examination JSON')).toHaveValue(/Revised science exam/);
+  await expect(editor.getByRole('combobox',{name:'Category',exact:true})).toHaveValue(destination);
+  await editor.getByRole('button',{name:'Publish exam',exact:true}).click();
+  const review = page.getByRole('dialog',{name:'Publish examination?'});
+  await expect(review.getByText(exam.title,{exact:true})).toBeVisible();
+  await expect(review.getByText(revised.title,{exact:true})).toBeVisible();
+  await expect(review.getByText('45 minutes · 5 questions',{exact:true})).toBeVisible();
+  await expect(review.getByText('Practice available',{exact:true})).toBeVisible();
+  await review.getByText('Preview proposed answer key',{exact:true}).click();
+  await expect(review.getByRole('region',{name:'Examination answer preview'})).toBeVisible();
+  await review.getByRole('button',{name:'Publish exam',exact:true}).click();
+  await expect.poll(async () => (await catalogue()).exams[0].title).toBe(revised.title);
+  expect((await catalogue()).exams[0].revision).not.toBe(record.revision);
+});
+
+async function cardGeometry(card) {
+  return card.evaluate(async node => {
+    await node.ownerDocument.fonts.ready;
+    const frame = node.getBoundingClientRect();
+    const position = selector => {
+      const bounds = node.querySelector(selector).getBoundingClientRect();
+      return [bounds.x - frame.x,bounds.y - frame.y,bounds.width,bounds.height].map(Math.round);
+    };
+    return {
+      shape:[frame.width,frame.height].map(Math.round),
+      title:position('h3'),
+      actions:position('.actions'),
+      marks:node.querySelector('.card-marking') ? position('.card-marking') : null
+    };
+  });
+}
+
+test('admin and public card banners preserve geometry and respect reduced motion',async ({page,context,portal}) => {
+  test.setTimeout(80_000);
+  const {exam,record} = await seedPublished(page.request,portal);
+  const publicPage = await context.newPage();
+  await publicPage.goto(portal.url);
+  await page.goto(portal.url + '/admin/');
+  const row = page.locator('.admin-exam-card');
+  const card = publicPage.getByRole('article',{name:exam.title});
+  await expect(row).toBeVisible();
+  await expect(card).toBeVisible();
+  await Promise.all([page.evaluate(() => document.fonts.ready),publicPage.evaluate(() => document.fonts.ready)]);
+  const adminBefore = await cardGeometry(row);
+  const publicBefore = await cardGeometry(card);
+  const editor = page.getByRole('tabpanel',{name:'Exam editor'});
+  const tab = label => page.getByRole('tab',{name:label,exact:true}).click();
+  const publicMetadata = async () => (await (await page.request.get(portal.url + '/api/catalogue')).json()).exams[0];
+  await row.getByRole('button',{name:'Edit JSON'}).click();
+  await editor.getByRole('button',{name:'Use New label'}).click();
+  await editor.getByText('Card preview',{exact:true}).click();
+  await expect(editor.locator('#banner-preview-card .card-banner')).toHaveText('✦New');
+  await editor.getByRole('button',{name:'Save banner',exact:true}).click();
+  await expect.poll(async () => (await publicMetadata()).banner).toBe('New');
+  await tab('Examinations');
+  await expect(row.locator('.card-banner')).toHaveAttribute('title','New');
+  expect(await cardGeometry(row)).toEqual(adminBefore);
+
+  await publicPage.reload();
+  await expect(card.locator('.card-banner')).toHaveAttribute('title','New');
+  expect(await cardGeometry(card)).toEqual(publicBefore);
+
+  const custom = 'New bilingual practice exam';
+  await row.getByRole('button',{name:'Edit JSON'}).click();
+  await editor.getByLabel('Banner text').fill(custom);
+  await editor.getByRole('button',{name:'Save banner',exact:true}).click();
+  await expect.poll(async () => (await publicMetadata()).banner).toBe(custom);
+  expect((await publicMetadata()).revision).toBe(record.revision);
+  await tab('Examinations');
+  expect(await cardGeometry(row)).toEqual(adminBefore);
+
+  await publicPage.reload();
+  const label = card.locator('.card-banner');
+  await expect(label).toHaveAttribute('title',custom);
+  await expect(label).toHaveCSS('animation-iteration-count','2');
+  if (publicPage.viewportSize().width === 320) {
+    await expect(label.locator('.card-banner-label')).toHaveCSS('clip-path','inset(50%)');
+  }
+  expect(await cardGeometry(card)).toEqual(publicBefore);
+  await publicPage.emulateMedia({reducedMotion:'reduce'});
+  await expect(label).toHaveCSS('animation-name','none');
+  await card.getByRole('button',{name:'Start test'}).click();
+  await expect(publicPage.locator('#prepare-exam').getByText(custom,{exact:true})).toBeVisible();
+
+  await row.getByRole('button',{name:'Edit JSON'}).click();
+  await editor.getByRole('button',{name:'Clear label'}).click();
+  await editor.getByRole('button',{name:'Save banner',exact:true}).click();
+  await expect.poll(async () => (await publicMetadata()).banner).toBe('');
+  await tab('Examinations');
+  await expect(row.locator('.card-banner')).toHaveCount(0);
+  expect(await cardGeometry(row)).toEqual(adminBefore);
+  await publicPage.goto(portal.url);
+  await publicPage.reload();
+  await expect(card).toBeVisible();
+  await expect(card.locator('.card-banner')).toHaveCount(0);
+  expect(await cardGeometry(card)).toEqual(publicBefore);
+  await checkLayout(publicPage);
+});
+
+test('admin recovery resumes after an interrupted import and maintains the recovered bank',async ({page,portal}) => {
+  test.setTimeout(90_000);
+  const {exam,record,post} = await seedPublished(page.request,portal);
+  const bankUrl = portal.url + '/api/admin?questionBank=1';
+  const question = {...exam.questions[0],language:'en'};
+  const backup = {
+    version:2,categories:[{id:'science',name:'SCIENCE'}, {id:'mechanics',name:'Mechanics',parentId:'science'}],
+    exams:[
+      {metadata:{categoryId:'science',type:'mock_test'},exam},
+      {metadata:{categoryId:'mechanics',type:'mock_test',banner:'New'},exam:{...exam,title:'Recovered mechanics'}},
+      {metadata:{categoryId:'mechanics',type:'mock_test'},exam:{...exam,title:'Recovered revision'}}
+    ],
+    questionBank:{revision:1,questions:[question]}
+  };
+  await page.goto(portal.url + '/admin/');
+  await page.getByRole('tab',{name:'Backup & restore'}).click();
+  const recovery = page.getByRole('tabpanel',{name:'Backup & restore'});
+  await recovery.getByLabel('Administration backup file').setInputFiles({
+    name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))
+  });
+  await recovery.getByRole('button',{name:'Preview recovery'}).click();
+  await expect(recovery).toContainText('2 exams to recover as drafts · 1 exact match');
+  expect((await (await page.request.get(portal.url + '/api/admin')).json()).exams).toHaveLength(1);
+
+  let recoveries = 0;
+  await page.route('**/api/admin',route => {
+    if (route.request().method() === 'POST' && route.request().postDataJSON()?.action === 'recoverExam' && ++recoveries === 2) {
+      return route.fulfill({status:503,json:{error:'Temporary recovery failure'}});
+    }
+    return route.continue();
+  });
+  async function apply() {
+    await recovery.getByRole('button',{name:'Recover from backup'}).click();
+    await page.getByRole('dialog',{name:'Recover from backup?'}).getByRole('button',{name:'Recover content'}).click();
+  }
+  await apply();
+  await expect(recovery.locator('#recovery-status')).toContainText('Recovery paused');
+  await recovery.getByRole('button',{name:'Preview recovery'}).click();
+  await expect(recovery).toContainText('1 exam to recover as drafts · 2 exact matches');
+  await apply();
+  await expect(recovery.locator('#recovery-status')).toContainText('Recovery complete');
+  const data = await (await page.request.get(portal.url + '/api/admin')).json();
+  expect(data.exams.map(item => [item.title,item.status])).toEqual([
+    [exam.title,'published'],['Recovered mechanics','draft'],['Recovered revision','draft']
+  ]);
+  expect(data.exams[0].revision).toBe(record.revision);
+  expect(data.exams[1].banner).toBe('New');
+
+  const bank = await (await page.request.get(bankUrl)).json();
+  await post('admin?questionBank=1',{action:'saveBankQuestion',bankRevision:bank.revision,question:bank.questions[0]});
+  await page.getByRole('tab',{name:'Question bank'}).click();
+  const panel = page.getByRole('tabpanel',{name:'Question bank'});
+  await expect(panel.locator('#bank-status')).toContainText('2 of 2 questions');
+  await panel.getByText('Maintain bank questions',{exact:true}).click();
+  await panel.getByRole('button',{name:'Find exact duplicates'}).click();
+  await expect(panel.locator('#bank-duplicates')).toContainText(bank.questions[0].id);
+  await panel.getByRole('button',{name:'Review duplicate removal'}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Remove duplicates'}).click();
+  await expect(panel.locator('#bank-status')).toContainText('1 of 1 questions');
+  await panel.getByRole('button',{name:'Select visible',exact:true}).click();
+  await panel.getByRole('combobox',{name:'Field to change'}).selectOption('topic');
+  await panel.getByLabel('New topic').fill('Recovered topic');
+  await panel.getByRole('button',{name:'Review label change'}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Apply label change'}).click();
+  await expect(panel.locator('#bank-list')).toContainText('Recovered topic');
+  const finalBank = await (await page.request.get(bankUrl)).json();
+  expect(finalBank.questions.map(({id,topic}) => [id,topic])).toEqual([[bank.questions[0].id,'Recovered topic']]);
+  await checkLayout(page);
+  await checkAccessibility(page);
+});

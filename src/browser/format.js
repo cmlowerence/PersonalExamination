@@ -10,3 +10,5 @@ export function timeText(ms) {
   const seconds = Math.floor(ms / 1000), minutes = Math.floor(seconds / 60);
   return minutes ? `${minutes} min ${seconds % 60} sec` : `${seconds} sec`;
 }
+
+export const quantity = (count, singular, plural = singular + 's') => `${count} ${count === 1 ? singular : plural}`;

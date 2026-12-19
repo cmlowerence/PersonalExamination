@@ -20,6 +20,7 @@ export function mountPrepare({root, store, startPublic, navigate}) {
       (practice ? btn('Start practice','confirm-start',data('mode','practice')) : '');
     panel.innerHTML = `${heading('Before you start',exam.title,exam.description)}
       <section class="panel" aria-label="Exam details">
+        ${exam.banner ? `<p><span class="exam-badge" dir="auto">${esc(exam.banner)}</span></p>` : ''}
         <div class="card-facts prepare-facts"><span>${esc(exam.questionCount)} ${exam.questionCount === 1 ? 'question' : 'questions'}</span>
           <span>Test duration ${esc(duration)}</span>${practice ? practiceBadge : ''}</div>
         <div class="card-marking">${markingHTML(exam.marking)}</div>
