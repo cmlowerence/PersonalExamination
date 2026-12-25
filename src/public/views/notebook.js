@@ -1,3 +1,4 @@
+import {figuresHTML} from '../../browser/components/figures.js';
 import {attemptModeLabel, canPractice} from '../../domain/attempts.js';
 import {questionText} from '../../domain/translations.js';
 import {btn, data, esc, heading, statusError} from '../../browser/components/html.js';
@@ -9,8 +10,10 @@ const options = (items, current) => items.map(([value,label]) =>
   `<option value="${esc(value)}" ${value === current ? 'selected' : ''}>${esc(label)}</option>`).join('');
 
 function entryHTML({exam,question,attempt,status,flagged}) {
-  const {language,translation} = questionText(exam,question,attempt.language);
+  const wording = questionText(exam,question,attempt.language);
+  const {language,translation} = wording;
   return `<li class="notebook-question"><div><p class="math" dir="auto"${languageAttribute(language)}>${esc(translation?.question ?? question.question)}</p>
+    ${figuresHTML(question,'question',wording)}
     <div class="tags"><span class="tag">${entryStatus[status]}</span>${flagged ? '<span class="tag">Flagged</span>' : ''}</div></div>
     ${btn('Review answer','review-question',data('attempt',attempt.id) + data('question',question.id))}</li>`;
 }

@@ -237,6 +237,12 @@
             "$ref": "#/$defs/translation"
           },
           "description": "Translate the full question, any passage and all options using the original option IDs."
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/figure"
+          }
         }
       },
       "allOf": [
@@ -375,6 +381,103 @@
             "type": "string",
             "pattern": "\\S"
           }
+        },
+        "figureText": {
+          "type": "object",
+          "description": "Translated alt text and captions keyed by the original figure ID.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "alt": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "caption": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "figure": {
+      "type": "object",
+      "required": [
+        "id",
+        "placement",
+        "mimeType",
+        "base64",
+        "alt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+          "not": {
+            "enum": [
+              "__proto__",
+              "constructor",
+              "prototype"
+            ]
+          }
+        },
+        "placement": {
+          "enum": [
+            "question",
+            "passage",
+            "option",
+            "explanation"
+          ]
+        },
+        "optionId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,100}$",
+          "not": {
+            "enum": [
+              "__proto__",
+              "constructor",
+              "prototype"
+            ]
+          }
+        },
+        "mimeType": {
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ]
+        },
+        "base64": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+          "maxLength": 699052,
+          "description": "Image bytes encoded as base64. Up to 512 KiB decoded and 2048 pixels per edge."
+        },
+        "alt": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "caption": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "placement": {
+            "const": "option"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "optionId"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "optionId"
+          ]
         }
       }
     }

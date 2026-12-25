@@ -1,3 +1,4 @@
+import {validateFigureText} from './figures.js';
 import {check, isObject, isText} from './validation.js';
 
 // Use canonical language tags so a saved preference matches the same translation on reload.
@@ -33,6 +34,7 @@ export function validateLanguage(q, examLanguage, path) {
     } else {
       check(translation.options === undefined, entry+'.options', 'numeric questions have no options');
     }
+    validateFigureText(q,translation.figureText,entry+'.figureText');
     if (translation.optionExplanations !== undefined) {
       check(isObject(translation.optionExplanations), entry+'.optionExplanations', 'expected object');
       for (const [option, explanation] of Object.entries(translation.optionExplanations)) {

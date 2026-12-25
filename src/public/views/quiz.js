@@ -1,3 +1,4 @@
+import {figuresHTML} from '../../browser/components/figures.js';
 import {attemptMode, attemptModeLabel} from '../../domain/attempts.js';
 import {answered, formatMarks, grade, validResponse} from '../../domain/scoring.js';
 import {examLanguages, questionText} from '../../domain/translations.js';
@@ -43,7 +44,7 @@ export function quizHTML(exam, attempt, status, paletteOpen, checkedQuestion) {
       const checked = Array.isArray(value) && value.includes(id);
       return `<label class="option ${checked ? 'chosen' : ''}"><input type="${q.type === 'multi_select' ? 'checkbox' : 'radio'}"
         name="answer" value="${esc(id)}" ${checked ? 'checked' : ''}><span class="letter">${String.fromCharCode(65 + index)}.</span>
-        <span class="math" dir="auto"${lang}>${esc(translation?.options[id] ?? option.text)}</span></label>`;
+        <span class="option-copy"><span class="math" dir="auto"${lang}>${esc(translation?.options[id] ?? option.text)}</span>${figuresHTML(q,'option',wording,id)}</span></label>`;
     }).join('')}
     </div>${q.type === 'multi_select' ? '<p class="muted">Select all correct answers. Exact match required.</p>' : ''}` : numeric;
   const marked = attempt.review.includes(q.id);
@@ -67,7 +68,9 @@ export function quizHTML(exam, attempt, status, paletteOpen, checkedQuestion) {
         </div>
         ${locked ? `<p class="muted language-note">${locked}</p>` : ''}
         ${passage ? `<div class="passage math" dir="auto"${lang}>${esc(passage)}</div>` : ''}
+        ${figuresHTML(q,'passage',wording)}
         <h2 class="math question-text" tabindex="-1" dir="auto"${lang}>${esc(translation?.question ?? q.question)}</h2>
+        ${figuresHTML(q,'question',wording)}
         ${choices}${status}
         <div class="question-controls">
           <div class="question-tools">

@@ -1,3 +1,4 @@
+import {figuresHTML} from '../../browser/components/figures.js';
 import {answered, formatMarks} from '../../domain/scoring.js';
 import {questionText} from '../../domain/translations.js';
 import {esc} from '../../browser/components/html.js';
@@ -11,7 +12,8 @@ function safeURL(value) {
   } catch { return null; }
 }
 
-export function answerFeedback(q, answer, attempt, {language, original, translation}) {
+export function answerFeedback(q, answer, attempt, wording) {
+  const {language, original, translation} = wording;
   const lang = languageAttribute(language);
   const explanationLang = languageAttribute(translation?.explanation ? language : original);
   const additionalLang = languageAttribute(translation?.additionalInfo ? language : original);
@@ -22,13 +24,14 @@ export function answerFeedback(q, answer, attempt, {language, original, translat
     const translatedExplanation = translation?.optionExplanations?.[id];
     const explanation = translatedExplanation ?? q.optionExplanations?.[id];
     return `<div class="review-option ${correct ? 'right' : yours ? 'wrong' : ''}">
-      <div><strong>${String.fromCharCode(65+j)}.</strong> <span class="math" dir="auto"${lang}>${esc(translation?.options[id] ?? option.text)}</span></div>
+      <div class="option-copy"><strong>${String.fromCharCode(65+j)}.</strong> <span class="math" dir="auto"${lang}>${esc(translation?.options[id] ?? option.text)}</span>${figuresHTML(q,'option',wording,id)}</div>
       <div class="tags">${correct ? '<span class="tag good">Correct answer</span>' : ''}${yours ? '<span class="tag">Your answer</span>' : ''}</div>
       ${explanation ? `<p class="math muted" dir="auto"${languageAttribute(translatedExplanation ? language : original)}>${esc(explanation)}</p>` : ''}
     </div>`;
   }).join('') : `<p>Your answer: <strong>${esc(answered(answer) ? answer : 'Unattempted')}</strong> · Correct answer:
     <strong>${esc(q.correctValue)}</strong>${q.tolerance ? ` (±${esc(q.tolerance)})` : ''}</p>`;
   return `${choices}<div class="explanation"><strong>Explanation</strong><p class="math" dir="auto"${explanationLang}>${esc(translation?.explanation || q.explanation)}</p>
+    ${figuresHTML(q,'explanation',wording)}
     ${additional ? `<strong>Additional information</strong><p class="math" dir="auto"${additionalLang}>${esc(additional)}</p>` : ''}
     ${q.references?.length ? `<strong>References</strong><ul>${q.references.map(item => {
       const url = safeURL(item);
@@ -47,6 +50,8 @@ export function answerReview(row, exam, attempt, index, requested) {
       <div class="tags"><span class="tag ${status === 'correct' ? 'good' : status === 'incorrect' ? 'bad' : ''}">${status} · ${formatMarks(marks)} marks</span>
       ${timeMs !== null ? `<span class="tag">${esc(timeText(timeMs))}</span>` : ''}</div></div>
     ${passage ? `<p class="passage math" dir="auto"${lang}>${esc(passage)}</p>` : ''}
-    <h3 class="math" dir="auto"${lang}>${esc(translation?.question ?? q.question)}</h3>${answerFeedback(q,answer,attempt,wording)}
+    ${figuresHTML(q,'passage',wording)}
+    <h3 class="math" dir="auto"${lang}>${esc(translation?.question ?? q.question)}</h3>
+    ${figuresHTML(q,'question',wording)}${answerFeedback(q,answer,attempt,wording)}
   </article>`;
 }

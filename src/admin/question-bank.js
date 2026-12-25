@@ -1,14 +1,15 @@
+import {jsonBytes} from '../domain/admin-records.js';
 import {api} from '../browser/api.js';
 import {notify, confirmAction} from '../browser/components/feedback.js';
 import {data, esc} from '../browser/components/html.js';
-import {duplicateGroups} from '../domain/question-bank.js';
+import {BANK_CAPACITY, duplicateGroups} from '../domain/question-bank.js';
 import {mountBankEditor} from './bank-editor.js';
 import {difficulties} from './views/question-bank.js';
 import {replaceOptions} from './views/workspace.js';
 
 const endpoint = 'admin?questionBank=1';
 
-export function mountQuestionBank({root,catalogue,editor,run}) {
+export function mountQuestionBank({root,catalogue,editor,run,math}) {
   const find = id => root.querySelector('#bank-' + id);
   const search = find('search'), section = find('section'), topic = find('topic'), difficulty = find('difficulty');
   const source = find('source'), sourceQuestions = find('source-questions');
@@ -16,9 +17,15 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
   const selected = new Set();
   let bank, filtered = [], sourceExam, stale;
 
-  const questionEditor = mountBankEditor(find('question-form'),{run,async save(question, original) {
+  const questionEditor = mountBankEditor(find('question-form'),{run,math,async save(question, original) {
+    await ensure();
     if (original && JSON.stringify(bank.questions.find(item => item.id === original.id)) !== JSON.stringify(original)) {
       throw Error('This question changed. Reopen it before saving.');
+    }
+    const saved = {...question,id:original?.id ?? '0'.repeat(32)};
+    const questions = original ? bank.questions.map(item => item.id === saved.id ? saved : item) : [...bank.questions,saved];
+    if (jsonBytes({revision:bank.revision + 1,questions}) > BANK_CAPACITY) {
+      throw Error('Saving this question would exceed the 3.5 MB question bank limit. Use smaller images or remove unused questions.');
     }
     await mutate({action:'saveBankQuestion',id:original?.id,question});
     notify('Question saved to the bank.');
@@ -47,6 +54,7 @@ export function mountQuestionBank({root,catalogue,editor,run}) {
 
   function render() {
     const questions = bank?.questions ?? [];
+    find('size').textContent = bank ? `${(jsonBytes({revision:bank.revision,questions}) / 1_000_000).toFixed(2)} of 3.5 MB used` : '';
     const choices = key => [...new Set(questions.map(question => question[key]).filter(Boolean))].sort((a,b) => a.localeCompare(b));
     replaceOptions(section,[new Option('All sections',''),...choices('section').map(value => new Option(value,value))]);
     replaceOptions(topic,[new Option('All topics',''),...choices('topic').map(value => new Option(value,value))]);

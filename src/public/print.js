@@ -17,6 +17,8 @@ export async function printExam(exam, options) {
     closePaper = null;
   }
   closePaper = cleanup;
+  const figures = [...paper.querySelectorAll('img')];
+  for (const image of figures) image.loading = 'eager';
   document.body.append(paper);
   try {
     if (window.MathJax?.startup?.promise) {
@@ -25,6 +27,13 @@ export async function printExam(exam, options) {
     }
   } catch {
     // Keep the source math text available in the document.
+  }
+  try {
+    await Promise.all(figures.map(image => image.decode()));
+  } catch {
+    if (!paper.isConnected) return;
+    cleanup();
+    throw Error('An examination figure could not be loaded for printing.');
   }
   await document.fonts?.ready;
   if (!paper.isConnected) return;

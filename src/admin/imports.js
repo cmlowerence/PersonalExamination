@@ -1,3 +1,4 @@
+import {assertDecodableFigures} from '../browser/components/figures.js';
 import {notify} from '../browser/components/feedback.js';
 import {parseJSON, validateExam} from '../domain/exams.js';
 import {clearValidationOnInput, requireField, resetValidatedForm} from './forms.js';
@@ -29,7 +30,9 @@ export function mountDraftImport({form, catalogue, run, onImported}) {
       for (const file of files) {
         try {
           if (file.size > 3_500_000) throw Error('File exceeds 3.5 MB.');
-          exams.push(validateExam(parseJSON(await file.text())));
+          const exam = validateExam(parseJSON(await file.text()));
+          await assertDecodableFigures(exam.questions);
+          exams.push(exam);
         } catch (error) {
           requireField(picker,false,`${file.name}: ${error.message}`);
         }

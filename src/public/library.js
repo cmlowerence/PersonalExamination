@@ -1,3 +1,4 @@
+import {assertDecodableFigures} from '../browser/components/figures.js';
 import {api, fetchExam} from '../browser/api.js';
 import {isPublicSnapshot, recentExams, snapshotId, snapshotRef} from '../domain/catalogue.js';
 import {validateExam} from '../domain/exams.js';
@@ -99,6 +100,8 @@ export function mountLibrary(root, store, begin) {
     if (mode === 'practice' && !meta.practiceEnabled) throw Error('Practice is unavailable for this exam.');
     if (!store.exam(id)) {
       const exam = validateExam({...out.exam, id, practiceEnabled:meta.practiceEnabled});
+      await assertDecodableFigures(exam.questions);
+      if (!isCurrent()) return;
       await store.update(db => { if (!db.exams.some(entry => entry.id === id)) db.exams.push(exam); },['exams']);
     }
     if (isCurrent()) await begin(id,{mode});

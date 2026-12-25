@@ -1,4 +1,6 @@
-import {bannerLabel, contentKey, listingKey} from '../domain/admin-records.js';
+import {assertDecodableFigures} from '../browser/components/figures.js';
+import {mountExamFigures} from './exam-figures.js';
+import {ADMIN_REQUEST_LIMIT, bannerLabel, contentKey, jsonBytes, listingKey} from '../domain/admin-records.js';
 import {examCardHTML} from '../browser/components/exam-card.js';
 import {parseJSON, SCHEMA_VERSION, validateExam} from '../domain/exams.js';
 import {uid} from '../domain/attempts.js';
@@ -9,7 +11,7 @@ import {editorValidation} from './forms.js';
 import {examPreview, publicationReview} from './views/preview.js';
 import {categoryOptions, replaceOptions} from './views/workspace.js';
 
-export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
+export function mountEditor({root, catalogue, save, onClick, run, selectTab, math}) {
   const find = selector => root.querySelector(selector);
   const form = find('#exam-form');
   const {categoryId, type, badgeOne, badgeTwo, displayOrder, practiceEnabled, correctMarks, wrongDeduction, skipDeduction, fallbackTopic, banner} = form.elements;
@@ -25,6 +27,23 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
   const issues = editorValidation(find('#exam-error'), [json, categoryId, badgeOne, badgeTwo, displayOrder, fallbackTopic, ...markingFields]);
   let original, openedContent;
   let markingEdited = false;
+  const figureEditor = mountExamFigures(find('#exam-figures'),{readDraft,writeDraft,run,math});
+  const size = find('#exam-size');
+
+  function setSize(exam) {
+    size.textContent = exam ? `${(jsonBytes(exam) / 1_000_000).toFixed(2)} MB of exam JSON · 3.5 MB request limit` : '';
+  }
+
+  function clearPreview() {
+    math.clear(preview);
+    preview.replaceChildren();
+  }
+
+  function showPreview(exam) {
+    math.clear(preview);
+    preview.replaceChildren(examPreview(exam,math));
+    math.render();
+  }
 
   function readDraft() {
     if (!json.value.trim() && !original) {
@@ -39,6 +58,8 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
   function drawBuilder(exam) {
     for (const [key,field] of Object.entries(metadataFields)) field.value = exam?.[key] ?? '';
     order.innerHTML = builderQuestions(exam?.questions ?? []);
+    figureEditor.refresh(exam);
+    setSize(exam);
   }
 
   function syncBuilder() {
@@ -47,13 +68,16 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
       drawBuilder(exam);
     } catch {
       order.innerHTML = '<p class="error">Correct the examination JSON to use the builder.</p>';
+      figureEditor.refresh();
+      setSize();
     }
   }
 
   function writeDraft(exam) {
     json.value = JSON.stringify(exam,null,2);
+    setSize(exam);
     issues.clear();
-    preview.replaceChildren();
+    clearPreview();
   }
 
   for (const [key,field] of Object.entries(metadataFields)) field.addEventListener('input', () => {
@@ -137,12 +161,13 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     form.reset();
     setMarking();
     builder.open = false;
+    figureEditor.reset();
     drawBuilder(null);
     issues.clear();
     title.textContent = 'New examination';
     bannerPreview.open = false;
     syncButtons();
-    preview.replaceChildren();
+    clearPreview();
     fillCategories();
   }
 
@@ -194,10 +219,11 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
       const raw = parseJSON(json.value);
       const exam = validateExam(marking ? {...raw, marking} : raw);
       if (marking) json.value = JSON.stringify(exam,null,2);
+      setSize(exam);
       setMarking(exam.marking);
       return exam;
     } catch (error) {
-      preview.replaceChildren();
+      clearPreview();
       issues.fail(json, error);
     }
   }
@@ -220,20 +246,25 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     if (!categoryId.value) issues.fail(categoryId, Error('Choose a category before saving the examination.'));
     const details = readCard();
     const listing = {categoryId:categoryId.value,type:type.value,...details};
+    let id = original?.id ?? null;
+    const request = {action:'saveExam',id,status,exam,...listing,...(id ? {} : {banner:bannerLabel(banner.value)})};
+    const savedDraft = original?.draft || (original?.status === 'draft' ? original : null);
+    const promote = status === 'published' && savedDraft && openedContent === contentKey(exam) &&
+      listingKey(listing) === listingKey({...savedDraft,banner:''});
+    if (!promote && jsonBytes({...request,catalogueRevision:catalogue.state.revision}) > ADMIN_REQUEST_LIMIT) {
+      issues.fail(json,Error('The save request exceeds 3.5 MB. Use smaller question images or split the exam.'));
+    }
+    await assertDecodableFigures(exam.questions);
     const current = status === 'published' && original?.status === 'published' ? await catalogue.getExam(original.id) : null;
     if (current && current.metadata.revision !== original.revision) throw Error('The public exam changed. Refresh before publishing.');
     if (status === 'published' && !await confirmAction({
       title:'Publish examination?', message:'Publish the proposed version to the public catalogue.',
-      detail:publicationReview(current && {exam:current.exam,practiceEnabled:current.metadata.practiceEnabled},{exam,...details}),
+      detail:publicationReview(current && {exam:current.exam,practiceEnabled:current.metadata.practiceEnabled},{exam,...details},math),
       label:'Publish exam'
     })) return;
-    const savedDraft = original?.draft || (original?.status === 'draft' ? original : null);
-    const promote = status === 'published' && savedDraft && openedContent === contentKey(exam) &&
-      listingKey(listing) === listingKey({...savedDraft,banner:''});
-    let id = original?.id ?? null;
     if (promote) await save({action:'status',id,status});
     else {
-      const result = await save({action:'saveExam',id,status,exam,...listing,...(id ? {} : {banner:bannerLabel(banner.value)})});
+      const result = await save(request);
       id = result.id;
     }
     updateOriginal(id);
@@ -247,13 +278,15 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     selectTab('tab-editor');
     json.focus();
   });
-  onClick('preview', () => {
-    preview.replaceChildren(examPreview(validateJSON()));
+  onClick('preview', async () => {
+    const exam = validateJSON();
+    await assertDecodableFigures(exam.questions);
+    showPreview(exam);
     notify('Valid JSON. Review the answer key before publishing.');
   }, 'Couldn’t validate the examination');
   onClick('apply-marking', () => {
     markingEdited = true;
-    preview.replaceChildren(examPreview(validateJSON()));
+    showPreview(validateJSON());
     notify('Default marking applied to the JSON.');
   }, 'Couldn’t apply the marking');
   onClick('fill-topics', () => {
@@ -268,7 +301,7 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
     }
     for (const question of missing) question.topic = topic;
     json.value = JSON.stringify(exam,null,2);
-    preview.replaceChildren(examPreview(exam));
+    showPreview(exam);
     notify(`Topic applied to ${missing.length} ${missing.length === 1 ? 'question' : 'questions'}. Save the exam to keep the changes.`);
   }, 'Couldn’t fill missing topics');
   onClick('save-draft', () => saveExam('draft'), 'Couldn’t save the draft');
@@ -311,7 +344,7 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
   }
   for (const field of markingFields) field.addEventListener('input', () => {
     markingEdited = true;
-    preview.replaceChildren();
+    clearPreview();
     issues.clear(field);
   });
   file.addEventListener('change', () => {
@@ -323,13 +356,13 @@ export function mountEditor({root, catalogue, save, onClick, run, selectTab}) {
       json.value = await selection.text();
       syncMarkingFromJSON();
       syncBuilder();
-      preview.replaceChildren();
+      clearPreview();
       issues.clear();
       notify(`Loaded ${selection.name}. Validate before saving.`);
     }, {source:file, title:'Couldn’t load the JSON file'});
   });
   json.addEventListener('input', () => {
-    preview.replaceChildren();
+    clearPreview();
     issues.clear(json);
   });
   json.addEventListener('change', () => { syncMarkingFromJSON(); syncBuilder(); });

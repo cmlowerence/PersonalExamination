@@ -18,7 +18,7 @@ export function languageToggle(languages, current) {
 export function languagePicker(exam, value, id) {
   const languages = examLanguages(exam);
   if (languages.length < 2) return '';
-  return `<label class="language-picker">Question language<select id="${id}">
+  return `<label class="language-picker">Question language<select${id ? ` id="${esc(id)}"` : ''}>
     ${languages.map(code => `<option value="${esc(code)}"${code === value ? ' selected' : ''}>${esc(languageName(code))}</option>`).join('')}
   </select></label>`;
 }

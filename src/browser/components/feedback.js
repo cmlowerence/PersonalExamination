@@ -76,6 +76,7 @@ let resolveConfirmation;
 dialog.addEventListener('close', () => {
   resolveConfirmation?.(dialog.returnValue === 'confirm');
   resolveConfirmation = null;
+  try { if (dialogDetail.childElementCount) window.MathJax?.typesetClear?.([dialogDetail]); } catch {}
   dialogDetail.replaceChildren();
 });
 

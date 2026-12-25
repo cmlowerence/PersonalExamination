@@ -14,9 +14,9 @@ export function createMathRenderer(root) {
   }
 
   return {
-    clear() {
+    clear(node = root) {
       generation++;
-      try { window.MathJax?.typesetClear?.([root]); } catch {}
+      try { window.MathJax?.typesetClear?.([node]); } catch {}
     },
     render,
     ready: () => queue

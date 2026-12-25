@@ -1,4 +1,4 @@
-# Personal Exam v1.3.1
+# Personal Exam v1.3.2
 
 A free-to-browse examination portal and private exam player. One admin publishes JSON feeders, and visitors can take exams without an account. Attempt data stays in the visitor's browser. This release accepts existing v1.0 exam JSON and local backups.
 
@@ -34,6 +34,16 @@ The Question timing results tab shows recorded time for each question and adds t
 
 Use Question paper PDF or Answer key PDF from exam details or answer review, then select Save as PDF in the browser print dialog. From answer review the PDFs use the question and option order of that attempt. The AI prompt generator also offers an option to request two separate PDFs from the AI tool.
 
+## Equations and question images
+
+Use `$...$` for inline equations and `$$...$$` for a displayed equation in a question, passage, choice, or explanation. In JSON, escape each LaTeX backslash as `\\`. For example, `"question": "Evaluate $\\frac{12}{3}$."` can use an integer answer of `4`. **Validate & preview** in the exam editor and **Preview question** in the bank render equations with MathJax.
+
+Open **Question images** in the exam editor or question bank. Choose a PNG, JPEG, or still WebP. The editor resizes and compresses uploads, shows the resulting size, and lets you place the image by a passage, question, choice, or explanation. Add alt text that describes the figure and an optional caption. Translations can supply their own alt text and captions for the same image.
+
+For JSON import, each question can include a `figures` array. Each figure has `id`, `placement` (`question`, `passage`, `option`, or `explanation`), `mimeType`, `base64`, `alt`, and an optional `caption`. An option figure also requires that option's original `optionId`. Use `translations.<language>.figureText.<figure-id>` for translated `alt` and `caption`. Image data is standard base64 without a data URL prefix. Each image can use up to 512 KiB and 2048 pixels per edge. The complete admin request and question bank each have a 3.5 MB limit. APNG and animated WebP are excluded from the feeder format.
+
+Embedded figures travel with copied questions, published revisions, offline exams, and backups. Question-paper PDFs include the passage, prompt, and choice figures. Answer-key PDFs also include explanation figures.
+
 ## Source layout
 
 | Path | What to edit there |
@@ -64,6 +74,7 @@ Use `npm test` for the engine and portal tests and `npm run build` for the stati
 
 - Vercel → project → Storage → Create Database/Store → Blob → **Private** access. Connect the store to the project; enable Preview and Production environments, and use the generated `BLOB_READ_WRITE_TOKEN` (or the connected OIDC store configuration). Do not paste it into code. A public Blob store is not compatible with this build.
 - Run `npm run credentials` on your computer. It prints a generated strong login password, its scrypt hash, and a random session secret. Keep the password in a password manager. In Vercel → Settings → Environment Variables add `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, and `SESSION_SECRET` (Preview and Production as appropriate). **Do not** add `ADMIN_PASSWORD` to Vercel; that is the password you enter in the login form. Do not share credentials or commit them. Separate preview/production credentials are recommended. If changing the hash or session secret, existing sessions become invalid.
+- The admin Content Security Policy pins the bundled MathJax stylesheet hashes in `vercel.json`. Update the hashes and run the browser CSP check when upgrading MathJax.
 - Use framework preset Other in `vercel.json`. Install `npm install`; Build `npm run build`; Output Directory `dist`; Root directory repo root; Node 22.x. Remove any old overrides in Settings that conflict with these values. The build copies only public frontend assets; functions are in root `api/` and backend code in `lib/`. Keep frontend output directory `dist`, not `.`.
 - Configure **Firewall → Configure → New Rule**: request path equals `/api/login`, rate limit by IP, fixed window 60 seconds, maximum 5 requests, action 429. Review and publish the rule. The in-code limiter is only a warm-instance secondary throttle; configure the Vercel rule before public use. Review Vercel usage limits and plan eligibility (Hobby is non-commercial). See https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting.
 - Redeploy the preview after saving environment variables and settings. `VERCEL_ENV=production` writes to `production/`; other Vercel deployments use `preview/` in the private store. Preview content is deliberately separate from production (even when both environments share the same Blob store). Create/publish production categories and exams separately after release.
@@ -114,8 +125,8 @@ Choose the file and **Preview recovery**. Categories match by name and parent. E
 - Catalogue and bank edits use private Blob ETag conditional writes. The catalogue tracks working drafts separately from public revisions. Each exam revision is immutable. Removing an exam hides it from the catalogue and public API; its old physical Blob revisions remain for recovery and can consume storage. Manually clean unreferenced revisions in the Vercel Storage dashboard after backing up; do not delete active paths. A conflicting upload may leave an orphaned revision. Previously saved public copies cannot be remotely revoked.
 - Admin login uses scrypt, signed eight-hour HttpOnly SameSite=Strict Secure cookies (except localhost), origin and custom-header checks, server-side admin authorization, and a warm-instance throttle. Logout clears the browser cookie; a stolen token remains valid until expiry or credential/secret rotation. Vercel WAF is needed for cross-instance throttling.
 - One administrator, no analytics/visitor authentication, no user accounts or AI API. Public content downloads only on demand; no per-question API requests. Catalogue and exam requests are uncached at HTTP level for fresh publication state; they count toward Blob and Function usage. Hobby is intended for personal non-commercial usage and free only within included limits.
-- Server request limit 3.5 MB (Vercel's function payload cap is larger). Browser private JSON importer retains its V1 size limit. Text-only quiz feeders are supported, math rendering is preserved.
-- Admin preview displays question content as plain text. The examination player renders supported math expressions.
+- Server request limit 3.5 MB (Vercel's function payload cap is larger). Browser private JSON importer retains its V1 size limit. Quiz feeders support text, equations, and optional embedded figures.
+- Admin previews and the examination player render supported LaTeX expressions from escaped question text.
 
 ## Useful commands
 

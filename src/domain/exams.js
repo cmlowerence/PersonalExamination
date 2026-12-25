@@ -1,4 +1,5 @@
 import {check, cloneJSON, isId, isNumber, isObject, isText} from './validation.js';
+import {validateFigures} from './figures.js';
 import {isNumericQuestion, questionTypes} from './exam-types.js';
 import {languageTag, validateLanguage} from './translations.js';
 
@@ -74,6 +75,7 @@ function validateQuestion(question, path, seen, language) {
   }
   if (isNumericQuestion(question)) validateNumeric(question, path);
   else validateChoices(question, path);
+  validateFigures(question, path);
   validateLanguage(question, language, path);
 }
 
