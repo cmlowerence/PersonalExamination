@@ -884,3 +884,187 @@ test('admin recovery resumes after an interrupted import and maintains the recov
   await checkLayout(page);
   await checkAccessibility(page);
 });
+
+async function illustration(page, type = 'image/png', width = 480) {
+  return page.evaluate(({type,width}) => {
+    const canvas = Object.assign(document.createElement('canvas'),{width,height:120});
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0,0,width,120);
+    context.fillStyle = '#17316a';
+    context.fillRect(10,80,width*.2,30);
+    context.fillRect(width*.3,50,width*.2,60);
+    context.fillRect(width*.6,10,width*.2,100);
+    return canvas.toDataURL(type).split(',')[1];
+  },{type,width});
+}
+
+const fileFor = (base64,type = 'image/png') => ({
+  name:type === 'image/jpeg' ? 'figure.jpg' : type === 'image/webp' ? 'figure.webp' : 'figure.png', mimeType:type, buffer:Buffer.from(base64,'base64')
+});
+
+test('admin authors image questions with a rendered equation preview and copies them into an exam',async ({page,portal}) => {
+  test.setTimeout(120_000);
+  const {record} = await seedPublished(page.request,portal);
+  const csp = JSON.parse(readFileSync(new URL('../../vercel.json',import.meta.url),'utf8')).headers
+    .find(entry => entry.source.startsWith('/admin')).headers.find(header => header.key === 'Content-Security-Policy').value;
+  await page.addInitScript(() => {
+    window.policyViolations = [];
+    document.addEventListener('securitypolicyviolation',event => window.policyViolations.push(event.violatedDirective));
+  });
+  await page.route('**/admin/',async route => {
+    const response = await route.fetch();
+    await route.fulfill({response,headers:{...response.headers(),'content-security-policy':csp}});
+  });
+  const png = await illustration(page,'image/png',2400);
+  const jpeg = await illustration(page,'image/jpeg');
+  const webp = await illustration(page,'image/webp');
+  await page.goto(portal.url + '/admin/');
+  await page.getByRole('tab',{name:'Question bank'}).click();
+  await page.getByRole('button',{name:'New question',exact:true}).click();
+  const form = page.locator('#bank-question-form');
+  await form.getByRole('textbox',{name:'Section',exact:true}).fill('Mathematics');
+  await form.getByRole('textbox',{name:'Question',exact:true}).fill('Find $x$ if $$2x+3=7$$.');
+  await form.getByRole('textbox',{name:'Option 1',exact:true}).fill('$x=2$');
+  await form.getByRole('textbox',{name:'Option 2',exact:true}).fill('$x=4$');
+  await form.getByRole('radio',{name:'Option 1 is correct'}).check();
+  await form.getByRole('textbox',{name:'Answer explanation',exact:true}).fill('Subtract $3$ and divide by $2$.');
+  await form.getByText('Question images',{exact:true}).click();
+  await form.getByLabel('Add question image').setInputFiles(fileFor(png));
+  const bankFigure = form.locator('[data-figure-row]');
+  await expect(bankFigure).toHaveCount(1);
+  await bankFigure.getByLabel('Alt text',{exact:true}).fill('Three sample bars');
+  await bankFigure.getByRole('combobox',{name:'Placement'}).selectOption('option:b');
+  await bankFigure.getByLabel('Caption',{exact:true}).fill('Graph for $x=4$');
+  await form.getByRole('button',{name:'Add translation',exact:true}).click();
+  await form.getByRole('textbox',{name:'Translated question',exact:true}).fill('$2x+3=7$ में $x$ ज्ञात करें।');
+  await form.getByRole('textbox',{name:'Translated option 1',exact:true}).fill('$x=2$');
+  await form.getByRole('textbox',{name:'Translated option 2',exact:true}).fill('$x=4$');
+  await bankFigure.getByText('Figure text · hi',{exact:true}).click();
+  await bankFigure.getByLabel('Translated alt text').fill('तीन स्तंभ');
+  await form.getByRole('button',{name:'Preview question',exact:true}).click();
+  const preview = form.locator('[data-bank-preview]');
+  await expect(preview.locator('mjx-container').first()).toBeVisible();
+  await expect(preview.getByRole('img',{name:'Three sample bars'})).toBeVisible();
+  await expect.poll(() => preview.getByRole('img').evaluate(img => img.naturalWidth)).toBe(2048);
+  await preview.getByRole('combobox',{name:'Question language'}).selectOption('hi');
+  await expect(preview.getByRole('img',{name:'तीन स्तंभ'})).toBeVisible();
+  await form.getByRole('button',{name:'Save question',exact:true}).click();
+  await expect(form).toBeHidden();
+
+  await page.getByRole('button',{name:'Select visible',exact:true}).click();
+  await page.getByRole('button',{name:'Add selected to exam editor'}).click();
+  const editor = page.getByRole('tabpanel',{name:'Exam editor'});
+  const data = editor.getByLabel('Examination JSON');
+  const draft = JSON.parse(await data.inputValue());
+  expect(draft.questions[0].figures[0]).toMatchObject({placement:'option',optionId:'b',alt:'Three sample bars'});
+  await editor.getByText('Question images',{exact:true}).click();
+  const files = editor.locator('#exam-figure-fields');
+  const figure = files.locator('[data-figure-row]');
+  await expect(figure.getByLabel('Alt text',{exact:true})).toHaveValue('Three sample bars');
+  await figure.getByLabel('Replace image').setInputFiles(fileFor(jpeg,'image/jpeg'));
+  await expect(figure.getByRole('img')).toHaveAttribute('src',/^data:image\/jpeg/);
+  await files.getByLabel('Add question image').setInputFiles(fileFor(webp,'image/webp'));
+  await expect(figure.nth(1).locator('img')).toHaveAttribute('src',/^data:image\/webp/);
+  await files.getByRole('button',{name:'Remove figure 2'}).click();
+  await expect(figure).toHaveCount(1);
+  await editor.getByRole('textbox',{name:'Exam title',exact:true}).fill('Equations with a diagram');
+  await editor.getByRole('combobox',{name:'Category',exact:true}).selectOption(record.catalogue.exams[0].categoryId);
+  await editor.getByRole('button',{name:'Validate & preview'}).click();
+  await expect(editor.locator('#preview-output mjx-container').first()).toBeVisible();
+  await editor.getByRole('button',{name:'Publish exam',exact:true}).click();
+  const confirm = page.getByRole('dialog',{name:'Publish examination?'});
+  await confirm.getByText('Preview proposed answer key',{exact:true}).click();
+  await expect(confirm.locator('mjx-container').first()).toBeVisible();
+  await confirm.getByRole('button',{name:'Publish exam',exact:true}).click();
+  await expect(editor.getByRole('heading',{name:'Editing Equations with a diagram'})).toBeVisible();
+  const {exams} = await (await page.request.get(portal.url + '/api/catalogue')).json();
+  const published = exams.find(exam => exam.title === 'Equations with a diagram');
+  const media = await (await page.request.get(`${portal.url}/api/exam?id=${published.id}&revision=${published.revision}`)).json();
+  expect(media.exam.questions[0].figures[0]).toMatchObject({mimeType:'image/jpeg',placement:'option',optionId:'b'});
+  expect(media.exam.questions[0].figures).toHaveLength(1);
+  expect(await page.evaluate(() => window.policyViolations)).toEqual([]);
+  await checkLayout(page);
+});
+
+test('illustrated objective exams retain localized images offline and in printed papers',async ({page,context,portal}) => {
+  test.setTimeout(100_000);
+  const {record,post} = await seedPublished(page.request,portal);
+  const base = sampleExam();
+  const picture = {mimeType:'image/png',base64:await illustration(page)};
+  const history = base.questions[0];
+  history.figures = [
+    {...picture,id:'map',placement:'question',alt:'Historical map',caption:'Map of the region'},
+    {...picture,id:'option',placement:'option',optionId:history.correctAnswers[0],alt:'Chronology chart'},
+    {...picture,id:'solution',placement:'explanation',alt:'Solution diagram'}
+  ];
+  history.translations.hi.figureText = {map:{alt:'ऐतिहासिक नक्शा',caption:'क्षेत्र का नक्शा'}};
+  const numeric = {
+    id:'calc',type:'integer',section:'Mathematics',question:'Evaluate $$\\frac{12}{3}$$.',
+    explanation:'The value is $4$.',correctValue:4
+  };
+  const exam = {...base,id:'illustrated',title:'Illustrated practice paper',questions:[numeric,history],shuffleOptions:true};
+  await post('admin',{action:'saveExam',catalogueRevision:record.catalogue.revision,categoryId:record.catalogue.exams[0].categoryId,
+    type:'mock_test',status:'published',exam});
+  await page.addInitScript(() => {
+    window.printedPapers = [];
+    window.print = () => {
+      const paper = document.querySelector('.print-paper');
+      window.printedPapers.push({
+        images:[...paper.querySelectorAll('img')].map(image => [image.alt,image.naturalWidth]),
+        math:paper.querySelectorAll('mjx-container').length
+      });
+      window.dispatchEvent(new Event('afterprint'));
+    };
+  });
+  await page.goto(portal.url);
+  const card = page.getByRole('article',{name:exam.title,exact:true});
+  await card.getByRole('button',{name:'Start test'}).click();
+  await page.locator('#prepare-exam').getByRole('button',{name:'Start test'}).click();
+  await expect(page.locator('.question-text mjx-container')).toBeVisible();
+  await page.getByLabel('Enter an integer').fill('4');
+  await page.getByRole('button',{name:'Save & next'}).click();
+  await expect(page.getByRole('img',{name:'Historical map'})).toBeVisible();
+  const option = page.locator('.option').filter({has:page.locator(`input[value="${history.correctAnswers[0]}"]`)});
+  await expect(option.getByRole('img',{name:'Chronology chart'})).toBeVisible();
+  await expect(page.getByRole('img',{name:'Solution diagram'})).toHaveCount(0);
+  await page.getByRole('button',{name:/Switch to Hindi/}).click();
+  await expect(page.getByRole('img',{name:'ऐतिहासिक नक्शा'})).toBeVisible();
+  await expect(page.getByText('क्षेत्र का नक्शा',{exact:true})).toBeVisible();
+  await option.getByRole('radio').check();
+  await checkLayout(page);
+  await checkAccessibility(page);
+
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise(resolve =>
+      navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));
+  });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('img',{name:'ऐतिहासिक नक्शा'})).toBeVisible();
+  await expect(option.getByRole('radio')).toBeChecked();
+  await page.getByRole('button',{name:'Submit exam',exact:true}).click();
+  await page.getByRole('dialog',{name:'Submit examination?'}).getByRole('button',{name:'Submit exam',exact:true}).click();
+  await expect(page.locator('.results-stats')).toContainText('2 / 2');
+  await page.getByRole('tab',{name:'Answer review'}).click();
+  await expect(page.getByRole('img',{name:'Solution diagram'})).toBeVisible();
+  await page.getByRole('button',{name:'Question paper PDF'}).click();
+  await expect.poll(() => page.evaluate(() => window.printedPapers.length)).toBe(1);
+  await page.getByRole('button',{name:'Answer key PDF'}).click();
+  await expect.poll(() => page.evaluate(() => window.printedPapers.length)).toBe(2);
+  const [paper,key] = await page.evaluate(() => window.printedPapers);
+  expect(paper.images).toEqual([['ऐतिहासिक नक्शा',480],['Chronology chart',480]]);
+  expect(key.images).toEqual([...paper.images,['Solution diagram',480]]);
+  expect(paper.math).toBeGreaterThan(0);
+
+  await navigate(page,'Settings');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export full backup'}).click();
+  const backup = await (await download).path();
+  const saved = JSON.parse(readFileSync(backup,'utf8'));
+  expect(saved.exams[0].questions[1].figures).toEqual(history.figures);
+  await page.getByLabel('Restore backup').setInputFiles(backup);
+  await page.getByRole('dialog').getByRole('button',{name:'Restore backup'}).click();
+  await expect(page.getByText('Backup restored.',{exact:true})).toBeVisible();
+});

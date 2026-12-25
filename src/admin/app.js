@@ -1,3 +1,4 @@
+import {createMathRenderer} from '../browser/math.js';
 import {readLocalTheme} from '../public/local-store.js';
 import {downloadJSON} from '../browser/files.js';
 import {mountTabs} from '../browser/components/tabs.js';
@@ -19,6 +20,10 @@ const byId = id => document.getElementById(id);
 const panels = byId('admin-panels');
 panels.innerHTML = categoryPanel() + editorPanel() + examListPanel() + bankPanel() + promptPanel() + recoveryPanel();
 const workspace = byId('workspace');
+const math = createMathRenderer(document.body);
+document.addEventListener('toggle',event => {
+  if (event.target instanceof HTMLDetailsElement && event.target.open && event.target.querySelector('.math')) math.render();
+},true);
 const selectTab = mountTabs(byId('admin-tabs'), id => {
   if (id === 'tab-bank') run(bank.ensure,{title:'Couldn’t load the question bank'});
 });
@@ -62,16 +67,16 @@ async function save(body) {
   return result;
 }
 
-const editor = mountEditor({root:panels, catalogue, save, onClick, run, selectTab});
+const editor = mountEditor({root:panels, catalogue, save, onClick, run, selectTab, math});
 const categories = mountCategories({
   form:byId('category-form'), list:byId('categories'), resetButton:byId('cancel-category'), catalogue, run, action, save
 });
 const exams = mountExamList({
-  root:byId('view-exams'), run, list:byId('exams'), search:byId('exam-search'), status:byId('status-filter'), categoryFilter:byId('category-filter'),
+  root:byId('view-exams'), run, math, list:byId('exams'), search:byId('exam-search'), status:byId('status-filter'), categoryFilter:byId('category-filter'),
   catalogue, editor, action, save
 });
 const drafts = mountDraftImport({form:byId('draft-import-form'), catalogue, run, onImported:exams.showImported});
-const bank = mountQuestionBank({root:byId('view-bank'),catalogue,editor,run});
+const bank = mountQuestionBank({root:byId('view-bank'),catalogue,editor,run,math});
 onClick('open-question-bank', async () => {
   selectTab('tab-bank');
   await bank.ensure();

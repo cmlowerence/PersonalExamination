@@ -1,3 +1,4 @@
+import {assertDecodableFigures} from '../browser/components/figures.js';
 import {api} from '../browser/api.js';
 import {confirmAction, notify} from '../browser/components/feedback.js';
 import {quantity} from '../browser/format.js';
@@ -69,6 +70,8 @@ export function mountRecovery({root,catalogue,onClick,onBankChanged}) {
       await catalogue.refresh();
       const {revision,backup} = await catalogue.backupSnapshot();
       const plan = recoveryPlan(incoming,readAdminBackup(backup),revision);
+      for (const {exam} of plan.exams) await assertDecodableFigures(exam.questions);
+      if (includeBank.checked && plan.bankFits) await assertDecodableFigures(plan.questions);
       if (file.files[0] !== selected) return;
       prepared = {revision,bankRevision:backup.questionBank.revision,plan};
       status.textContent = '';
@@ -97,8 +100,9 @@ export function mountRecovery({root,catalogue,onClick,onBankChanged}) {
     try {
       await catalogue.refresh();
       if (catalogue.state.revision !== revision) throw Error('The catalogue changed. Preview the backup again.');
-      if (restoreBank && (await api(bankEndpoint)).revision !== bankRevision) {
-        throw Error('The question bank changed. Preview the backup again.');
+      if (restoreBank) {
+        if ((await api(bankEndpoint)).revision !== bankRevision) throw Error('The question bank changed. Preview the backup again.');
+        await assertDecodableFigures(plan.questions);
       }
       const categoryIds = new Map(plan.categoryIds);
       const target = id => categoryIds.get(plan.sourceIndex.get(id));

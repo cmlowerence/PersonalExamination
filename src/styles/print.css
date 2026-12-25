@@ -19,3 +19,7 @@
   .printing-paper > :not(.print-paper) { display: none !important; }
   .printing-paper .print-paper { position: static; width: auto; }
 }
+.print-paper .question-figure img { max-block-size: 85mm; }
+.print-paper li .question-figure img { max-block-size: 45mm; }
+.print-paper .figure-caption { color: #404b64; }
+.paper-question:has(.question-figure) { break-inside: auto; }

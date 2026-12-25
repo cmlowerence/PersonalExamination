@@ -1,3 +1,4 @@
+import {assertDecodableFigures} from '../browser/components/figures.js';
 import {confirmAction, notify} from '../browser/components/feedback.js';
 import {element} from '../browser/dom.js';
 import {quantity} from '../browser/format.js';
@@ -6,7 +7,7 @@ import {categoryLabel} from '../domain/catalogue.js';
 import {publicationReview} from './views/preview.js';
 import {categoryOptions, examRow, replaceOptions} from './views/workspace.js';
 
-export function mountExamList({root,list,search,status,categoryFilter,catalogue,editor,action,save,run}) {
+export function mountExamList({root,list,search,status,categoryFilter,catalogue,editor,action,save,run,math}) {
   const find = selector => root.querySelector(selector);
   const destination = find('#move-category'), move = find('#move-exams');
   const selected = new Set();
@@ -23,7 +24,8 @@ export function mountExamList({root,list,search,status,categoryFilter,catalogue,
     if (!published) {
       const proposed = await catalogue.getExam(exam.id,exam.draft ? 'draft' : undefined);
       if (proposed.metadata.revision !== (exam.draft ?? exam).revision) throw Error('Exam changed. Refresh before publishing.');
-      detail = publicationReview(null,{exam:proposed.exam,practiceEnabled:proposed.metadata.practiceEnabled});
+      await assertDecodableFigures(proposed.exam.questions);
+      detail = publicationReview(null,{exam:proposed.exam,practiceEnabled:proposed.metadata.practiceEnabled},math);
     }
     if (!await confirmAction({
       title:published ? 'Unpublish exam?' : 'Publish exam?',

@@ -4,6 +4,10 @@ import {check} from './validation.js';
 
 export const ADMIN_REQUEST_LIMIT = 3_500_000;
 
+export function jsonBytes(value) {
+  return new TextEncoder().encode(JSON.stringify(value)).length;
+}
+
 export function bannerLabel(value = '') {
   check(typeof value === 'string' && value.trim().length <= 28, 'Card banner', 'enter up to 28 characters');
   return value.trim();

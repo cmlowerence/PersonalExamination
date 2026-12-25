@@ -1,3 +1,4 @@
+import {assertDecodableFigures} from '../browser/components/figures.js';
 import {clearNotice, confirmAction, notify} from '../browser/components/feedback.js';
 import {downloadJSON} from '../browser/files.js';
 import {validateDB} from '../domain/backup.js';
@@ -34,6 +35,8 @@ export function mountTransfer({root, store, navigate, render, guard, clearError}
       return;
     }
     const next = validateDB(parseJSON(text,Infinity));
+    for (const exam of next.exams) await assertDecodableFigures(exam.questions);
+    if (!input.isConnected || request !== token) return;
     if (await confirmAction({
       title:'Restore this backup?', message:'This replaces all locally saved exams and attempts with the backup.',
       label:'Restore backup', destructive:true
@@ -72,14 +75,20 @@ export function mountTransfer({root, store, navigate, render, guard, clearError}
         await navigate('import');
         notify('Sample loaded. Validate or import it.');
       },
-      validate() {
+      async validate(_,source) {
         const exam = readExam();
+        const content = draft;
+        await assertDecodableFigures(exam.questions);
+        if (!source.isConnected || content !== draft) return;
         clearImportFeedback();
         find('#validation').textContent = `Valid: ${exam.title} · ${exam.questions.length} questions`;
         notify('The examination JSON is valid.');
       },
-      async import() {
+      async import(_,source) {
         const exam = readExam();
+        const content = draft;
+        await assertDecodableFigures(exam.questions);
+        if (!source.isConnected || content !== draft) return;
         if (store.exam(exam.id)) throw Error('An examination with this ID already exists. Change the exam ID or use the existing exam.');
         await store.update(db => {
           if (db.exams.some(entry => entry.id === exam.id)) throw Error('An examination with this ID already exists.');

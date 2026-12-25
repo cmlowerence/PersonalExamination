@@ -102,3 +102,11 @@ th { color: var(--muted); background: var(--bg); }
 .notebook-question { padding: 10px 0; border-top: 1px solid var(--border); }
 .notebook-question > div { min-width: 0; flex: 1 1 16rem; }
 .notebook-question .tags { margin-top: 5px; }
+
+.option-copy { min-inline-size: 0; overflow-wrap: anywhere; }
+.option > .option-copy { flex: 1; }
+.question-figure { display: block; max-inline-size: 100%; margin-block: .65rem; break-inside: avoid; }
+.question-figure img { display: block; max-inline-size: 100%; max-block-size: min(60svh, 32rem); object-fit: contain; }
+.figure-caption { display: block; margin-block-start: .35rem; color: var(--muted); font-size: .88rem; overflow-wrap: anywhere; }
+:is(.option,.review-option) .question-figure img { max-block-size: 14rem; }
+.notebook-question .question-figure img { max-block-size: 12rem; }

@@ -1,3 +1,4 @@
+import {figureEditorHTML} from '../figures.js';
 import {esc} from '../../browser/components/html.js';
 import {deductionField} from '../../browser/components/deduction-field.js';
 import {isNumericQuestion, questionTypes} from '../../domain/exam-types.js';
@@ -18,6 +19,7 @@ const control = (label,action,attrs = '',primary = false) =>
 export function bankPanel() {
   return `<section class="panel admin-pane" id="view-bank" role="tabpanel" aria-labelledby="tab-bank" tabindex="0" hidden>
     <h2>Question bank</h2>
+    <p id="bank-size" class="muted"></p>
     <div class="actions">${control('New question','new','',true)}${control('Refresh bank','refresh')}</div>
     <form id="bank-question-form" hidden></form>
     <details class="draft-import">
@@ -110,6 +112,10 @@ export function bankQuestionForm(q, editing, translations) {
     ${text('Reading passage','passage',q.passage)}
     ${optionsEditor(q)}
     ${text('Answer explanation','explanation',q.explanation,true)}
+    <details class="draft-import" data-bank-figures>
+      <summary>Question images</summary>
+      ${figureEditorHTML(q,q.languageLocked ? [] : translations)}
+    </details>
     <details class="draft-import">
       <summary>Additional information and references</summary>
       ${text('Additional information','additionalInfo',q.additionalInfo)}
@@ -124,5 +130,7 @@ export function bankQuestionForm(q, editing, translations) {
         ${deductionField('Skipped deduction','unattempted',q.marking.unattempted || 0)}
       </div>` : ''}
     </fieldset>
-    <div class="actions"><button class="primary" type="submit">Save question</button>${control('Cancel','cancel')}</div>`;
+    <div class="actions"><button class="primary" type="submit">Save question</button>
+      ${control('Preview question','preview')}${control('Cancel','cancel')}</div>
+    <div data-bank-preview></div>`;
 }

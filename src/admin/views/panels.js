@@ -55,6 +55,12 @@ export function editorPanel() {
     ${builderPanel()}
     <label>Upload JSON file<input id="exam-file" type="file" accept=".json,.txt,application/json"></label>
     <label>Examination JSON<textarea id="exam-json" rows="14" class="code" required spellcheck="false"></textarea></label>
+    <p class="muted" id="exam-size"></p>
+    <details class="draft-import" id="exam-figures">
+      <summary>Question images</summary>
+      <label>Question for images<select id="exam-figure-question"></select></label>
+      <div id="exam-figure-fields"></div>
+    </details>
     <details class="draft-import topic-settings">
       <summary>Notebook topics</summary>
       <label>Topic for untagged questions<input name="fallbackTopic" maxlength="100"></label>

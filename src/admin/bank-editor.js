@@ -1,3 +1,6 @@
+import {assertDecodableFigures} from '../browser/components/figures.js';
+import {attachFigureActions, focusFigure, readFigures, readFigureText} from './figures.js';
+import {answerPreview} from './views/preview.js';
 import {signedDeduction} from '../browser/components/deduction-field.js';
 import {uid} from '../domain/attempts.js';
 import {isNumericQuestion} from '../domain/exam-types.js';
@@ -7,13 +10,17 @@ import {bankQuestionForm, defaultChoices} from './views/question-bank.js';
 
 const defaultMarking = {correct:1,incorrect:0,unattempted:0};
 
-export function mountBankEditor(form, {run,save}) {
+export function mountBankEditor(form, {run,save,math}) {
   let draft, original, translations = [];
 
-  function render(focus) {
+  function render(focus, keepFiguresOpen = Boolean(form.querySelector('[data-bank-figures]')?.open)) {
+    math.clear(form);
     form.hidden = !draft;
     form.innerHTML = draft ? bankQuestionForm(draft,!!original,translations) : '';
+    if (!draft) return;
+    form.querySelector('[data-bank-figures]').open = keepFiguresOpen;
     if (focus) form.elements.namedItem(focus)?.focus();
+    math.render();
   }
 
   const open = question => {
@@ -22,7 +29,7 @@ export function mountBankEditor(form, {run,save}) {
       id:'new',language:'en',type:'single_select',options:defaultChoices('single_select'),correctAnswers:[]
     };
     translations = Object.entries(question?.translations ?? {});
-    render('section');
+    render('section',false);
   };
 
   function read(forSave = false) {
@@ -53,6 +60,8 @@ export function mountBankEditor(form, {run,save}) {
       const explanations = q.options.map(({id},index) => [id,fields.get(`explain-${index}`).trim()]).filter(([,value]) => value);
       if (explanations.length) q.optionExplanations = Object.fromEntries(explanations);
     }
+    const figures = readFigures(form,draft.figures);
+    if (figures.length) q.figures = figures;
     if (!draft.languageLocked) translations = translations.map(([,previous],index) => {
       const field = name => fields.get(`translation-${name}-${index}`)?.trim();
       const code = fields.get('lang-'+index).trim();
@@ -68,6 +77,8 @@ export function mountBankEditor(form, {run,save}) {
           [id,fields.get(`translation-detail-${index}-${i}`).trim()]).filter(([,value]) => value);
         if (details.length) translated.optionExplanations = Object.fromEntries(details);
       }
+      const figureText = readFigureText(form,figures,index);
+      if (figureText) translated.figureText = figureText;
       return [code,translated];
     });
     if (forSave && !q.languageLocked && translations.length) {
@@ -90,6 +101,7 @@ export function mountBankEditor(form, {run,save}) {
     event.preventDefault();
     run(async () => {
       const question = validateBankQuestion(read(true));
+      await assertDecodableFigures([question]);
       await save(question,original);
       reset();
       document.getElementById('bank-search').focus();
@@ -113,6 +125,7 @@ export function mountBankEditor(form, {run,save}) {
         delete draft.optionExplanations;
       } else if (next !== 'multi_select') draft.correctAnswers = draft.correctAnswers.slice(0,1);
     }
+    placeOrphanedFigures(draft);
     if (target.name === 'override') draft.marking = target.checked ? defaultMarking : undefined;
     render(target.name);
   });
@@ -126,6 +139,18 @@ export function mountBankEditor(form, {run,save}) {
       form.closest('section').querySelector('[data-bank=new]').focus();
       return;
     }
+    if (action === 'preview') {
+      run(async () => {
+        const question = validateBankQuestion(read(true));
+        await assertDecodableFigures([question]);
+        const box = form.querySelector('[data-bank-preview]');
+        math.clear(box);
+        box.replaceChildren(answerPreview({language:question.language,questions:[question]},math));
+        math.render();
+        box.scrollIntoView({block:'nearest'});
+      },{source:button,title:'Couldn’t preview the question'});
+      return;
+    }
     draft = read();
     const index = Number(button.dataset.index);
     if (action === 'add-option') {
@@ -134,6 +159,7 @@ export function mountBankEditor(form, {run,save}) {
     } else if (action === 'remove-option') {
       const [removed] = draft.options.splice(index,1);
       draft.correctAnswers = draft.correctAnswers.filter(id => id !== removed.id);
+      placeOrphanedFigures(draft);
       render(`option-${Math.min(index,draft.options.length-1)}`);
     } else if (action === 'add-translation') {
       const preferred = languageTag(draft.language) === 'hi' ? 'en' : 'hi';
@@ -146,5 +172,22 @@ export function mountBankEditor(form, {run,save}) {
     }
   });
 
+  attachFigureActions(form,{
+    run,read,
+    write(q,index) {
+      draft = q;
+      render(null,true);
+      focusFigure(form,index);
+    }
+  });
+
   return {open,reset,remove(id) { if (original?.id === id) reset(); }};
+}
+
+function placeOrphanedFigures(q) {
+  for (const figure of q.figures ?? []) {
+    if (figure.placement !== 'option' || q.options?.some(option => option.id === figure.optionId)) continue;
+    figure.placement = 'question';
+    delete figure.optionId;
+  }
 }
